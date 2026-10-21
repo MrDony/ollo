@@ -1,0 +1,124 @@
+# Ollo
+
+**A local-first screenshot capture app for macOS.**
+
+Ollo is a native macOS application built with Swift and SwiftUI. It aims to make capturing, organizing, and searching screenshots of your work easier.
+
+## Current Features
+
+- **Capture the current display** using Apple's ScreenCaptureKit framework.
+- **Capture a specific application window** from a picker of available windows.
+- **Filter system UI windows** such as Control Centre and Notification Centre from the window picker.
+- **Save screenshots locally** as PNG files.
+- **Avoid filename collisions** with timestamp-based filenames and unique suffixes.
+- **Configurable settings** loaded from a bundled JSON file.
+- **Native macOS interface** built with SwiftUI.
+
+## Tech Stack
+
+- Swift 6
+- SwiftUI
+- ScreenCaptureKit
+- CoreGraphics
+- ImageIO
+- Swift Package Manager
+
+## Requirements
+
+- macOS 14 or later
+- Xcode with the Swift toolchain
+- Screen Recording permission for the application or development process
+
+## Getting Started
+
+Clone the repository:
+
+```bash
+git clone <YOUR_REPOSITORY_URL>
+cd ollo
+```
+
+Build the project:
+
+```bash
+swift build
+```
+
+Run Ollo:
+
+```bash
+swift run
+```
+
+## Permissions
+
+macOS requires screen-capture permission before Ollo can capture displays or windows.
+
+If capture fails, open:
+
+**System Settings → Privacy & Security → Screen & System Audio Recording**
+
+Enable permission for the application or terminal environment used to run it, then restart the process if necessary.
+
+## Screenshot Storage
+
+Screenshots are saved locally under:
+
+```text
+~/Library/Application Support/Ollo/Screenshots/
+```
+
+The app name, storage directory, filename prefix, timestamp format, and capture-related messages are configured in:
+
+```text
+Sources/Ollo/Resources/app.json
+```
+
+## Project Structure
+
+```text
+Sources/Ollo/
+├── App/
+│   ├── OlloApp.swift
+│   └── AppConfig.swift
+├── Models/
+│   └── CaptureAction.swift
+├── Services/
+│   └── ScreenshotService.swift
+├── Views/
+│   ├── ContentView.swift
+│   └── Components/
+│       ├── CaptureActionCard.swift
+│       └── WindowPickerView.swift
+└── Resources/
+    └── app.json
+```
+
+## Roadmap
+
+- [ ] Capture a selected region of the screen.
+- [ ] Select and capture any connected display.
+- [ ] Build a screenshot library with previews and recent captures.
+- [ ] Add search and filtering.
+- [ ] Extract text from screenshots using Apple's Vision framework.
+- [ ] Add notes, tags, and project organization.
+- [ ] Support copying and exporting screenshots.
+- [ ] Package Ollo as a distributable macOS `.app`.
+
+## Development
+
+Build after making changes:
+
+```bash
+swift build
+```
+
+Run the app:
+
+```bash
+swift run
+```
+
+## License
+
+No license has been selected yet. Until one is added, all rights remain with the copyright holder.

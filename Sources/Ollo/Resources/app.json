@@ -1,0 +1,33 @@
+{
+    "app": {
+        "name": "Ollo"
+    },
+    "storage": {
+        "directoryName": "Screenshots",
+        "imageExtension": "png",
+        "fileNamePrefix": "Ollo",
+        "timestampFormat": "yyyy-MM-dd_HH-mm-ss"
+    },
+    "capture": {
+        "successTitle": "Screenshot Saved",
+        "successMessage": "Your screenshot was saved to:",
+        "failureTitle": "Capture Failed",
+        "failureMessage": "Ollo could not capture the screen.",
+        "noDisplayMessage": "No available display was found.",
+        "saveFailureMessage": "Ollo could not save the screenshot."
+    },
+    "ui": {
+        "confirmationButton": "OK"
+    },
+    "windowPicker": {
+        "title": "Choose a Window",
+        "description": "Select an open window to capture.",
+        "loadingMessage": "Finding available windows…",
+        "emptyMessage": "No available windows were found.",
+        "loadFailureMessage": "Ollo could not load available windows.",
+        "captureButton": "Capture Window",
+        "cancelButton": "Cancel",
+        "applicationFallback": "Unknown Application",
+        "untitledWindow": "Untitled Window"
+    }
+}

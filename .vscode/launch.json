@@ -1,0 +1,24 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:ollo}",
+            "name": "Debug Ollo",
+            "target": "Ollo",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug Ollo"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:ollo}",
+            "name": "Release Ollo",
+            "target": "Ollo",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release Ollo"
+        }
+    ]
+}
