@@ -6,6 +6,8 @@ struct AppConfig: Decodable {
     let capture: CaptureSettings
     let ui: UISettings
     let windowPicker: WindowPickerSettings
+    let library: LibrarySettings
+    let shortcuts: ShortcutSettings
 
     static let shared: AppConfig = {
         guard
@@ -60,4 +62,26 @@ struct WindowPickerSettings: Decodable {
     let cancelButton: String
     let applicationFallback: String
     let untitledWindow: String
+}
+
+struct LibrarySettings: Decodable {
+    let title: String
+    let emptyTitle: String
+    let emptyMessage: String
+    let refreshButton: String
+    let copyButton: String
+    let revealButton: String
+    let previewPlaceholder: String
+    let loadFailureTitle: String
+    let loadFailureMessage: String
+    let dateLabel: String
+    let fileSizeLabel: String
+    let closeButton: String
+}
+
+struct ShortcutSettings: Decodable {
+    let showOlloKey: String
+    let captureScreenKey: String
+    let modifierKeys: [String]
+    let showOlloModifiers: [String]
 }

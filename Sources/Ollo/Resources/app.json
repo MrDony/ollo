@@ -29,5 +29,30 @@
         "cancelButton": "Cancel",
         "applicationFallback": "Unknown Application",
         "untitledWindow": "Untitled Window"
+    },
+    "library": {
+        "title": "Screenshot Library",
+        "emptyTitle": "No Screenshots Yet",
+        "emptyMessage": "Capture a screen or window and your screenshots will appear here.",
+        "refreshButton": "Refresh",
+        "copyButton": "Copy Image",
+        "revealButton": "Show in Finder",
+        "previewPlaceholder": "Select a screenshot to preview it.",
+        "loadFailureTitle": "Library Could Not Load",
+        "loadFailureMessage": "Ollo could not load your saved screenshots.",
+        "dateLabel": "Captured",
+        "fileSizeLabel": "File Size",
+        "closeButton": "Close"
+    },
+    "shortcuts": {
+        "showOlloKey": "space",
+        "captureScreenKey": "1",
+        "modifierKeys": [
+            "command",
+            "shift"
+        ],
+        "showOlloModifiers": [
+            "option"
+        ]
     }
 }

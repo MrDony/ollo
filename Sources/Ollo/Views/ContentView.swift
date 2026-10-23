@@ -69,6 +69,50 @@ struct ContentView: View {
         .foregroundStyle(.white)
         .preferredColorScheme(.dark)
         .onMoveCommand(perform: moveSelection)
+        .onReceive(NotificationCenter.default.publisher(for: .olloNavigateSelection)) {
+            notification in
+            guard let direction = notification.object as? String else { return }
+
+            switch direction {
+            case "left": moveSelection(.left)
+            case "right": moveSelection(.right)
+            case "up": moveSelection(.up)
+            case "down": moveSelection(.down)
+            default: break
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .olloConfirmSelection)) { _ in
+            guard !showingLibrary,
+                !showingWindowPicker,
+                !showingNotice,
+                filteredActions.contains(selectedAction)
+            else { return }
+
+            perform(selectedAction)
+        }
+        .onExitCommand {
+            print("Ollo: Exiting app via escape key.")
+            NSApp.hide(nil)
+        }
+        .onChange(of: query) { _, _ in
+            let actions = filteredActions
+
+            if !actions.contains(selectedAction), let first = actions.first {
+                selectedAction = first
+            }
+        }
+        .onKeyPress(.return) {
+            guard !showingLibrary,
+                !showingWindowPicker,
+                !showingNotice,
+                filteredActions.contains(selectedAction)
+            else {
+                return .ignored
+            }
+
+            perform(selectedAction)
+            return .handled
+        }
         .alert(noticeTitle, isPresented: $showingNotice) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -275,56 +319,8 @@ struct ContentView: View {
     }
 
     private var libraryView: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("RECENT")
-                    .font(.system(size: 10, weight: .bold))
-                    .tracking(1.6)
-                    .foregroundStyle(.white.opacity(0.42))
-
-                Spacer()
-
-                Text("Demo content")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.white.opacity(0.35))
-            }
-
-            ForEach(demoCaptures) { capture in
-                HStack(spacing: 14) {
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(.white.opacity(0.06))
-                        .frame(width: 56, height: 48)
-                        .overlay {
-                            Image(systemName: capture.symbol)
-                                .font(.system(size: 18))
-                                .foregroundStyle(.white.opacity(0.68))
-                        }
-
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(capture.title)
-                            .font(.system(size: 13, weight: .medium))
-
-                        Text(capture.subtitle)
-                            .font(.system(size: 11))
-                            .foregroundStyle(.white.opacity(0.42))
-                    }
-
-                    Spacer()
-
-                    Image(systemName: "arrow.up.right")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.white.opacity(0.35))
-                }
-                .padding(10)
-                .background(.white.opacity(0.025), in: RoundedRectangle(cornerRadius: 12))
-            }
-
-            Text("These are placeholders. Real screenshots and persistent storage come next.")
-                .font(.system(size: 11))
-                .foregroundStyle(.white.opacity(0.42))
-                .padding(.top, 3)
-        }
-        .transition(.opacity.combined(with: .move(edge: .trailing)))
+        ScreenshotLibraryView()
+            .transition(.opacity.combined(with: .move(edge: .trailing)))
     }
 
     private var footer: some View {
@@ -350,22 +346,30 @@ struct ContentView: View {
         .foregroundStyle(.white.opacity(0.38))
     }
 
+    
     private func moveSelection(_ direction: MoveCommandDirection) {
         let actions = filteredActions
         guard !actions.isEmpty, !showingLibrary else { return }
 
         let currentIndex = actions.firstIndex(of: selectedAction) ?? 0
+        let columns = 2
         var nextIndex = currentIndex
 
         switch direction {
         case .left:
-            nextIndex = max(0, currentIndex - 1)
+            nextIndex = currentIndex == 0 ? actions.count - 1 : currentIndex - 1
         case .right:
-            nextIndex = min(actions.count - 1, currentIndex + 1)
+            nextIndex = (currentIndex + 1) % actions.count
         case .up:
-            nextIndex = max(0, currentIndex - 2)
+            nextIndex =
+                currentIndex >= columns
+                ? currentIndex - columns
+                : min(actions.count - 1, currentIndex + columns)
         case .down:
-            nextIndex = min(actions.count - 1, currentIndex + 2)
+            nextIndex =
+                currentIndex + columns < actions.count
+                ? currentIndex + columns
+                : currentIndex % columns
         @unknown default:
             break
         }
@@ -375,6 +379,7 @@ struct ContentView: View {
             focusedAction = actions[nextIndex]
         }
     }
+
 
     private func perform(_ action: CaptureAction) {
         selectedAction = action
