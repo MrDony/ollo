@@ -22,6 +22,7 @@ struct ContentView: View {
     @State private var toast: ScreenshotToast?
     @State private var selectedAction: CaptureAction = .window
     @State private var showingWindowPicker = false
+    @State private var copyModeEnabled = false
     @FocusState private var focusedAction: CaptureAction?
 
     private let columns = [
@@ -95,6 +96,22 @@ struct ContentView: View {
 
             perform(selectedAction)
         }
+        .onReceive(NotificationCenter.default.publisher(for: .olloToggleCopyMode)) { _ in
+            copyModeEnabled.toggle()
+
+            let settings = AppConfig.shared.copyMode
+
+            showToast(
+                title: copyModeEnabled
+                    ? settings.enabledLabel
+                    : settings.disabledLabel,
+                message: copyModeEnabled
+                    ? settings.enabledMessage
+                    : settings.disabledMessage,
+                screenshotURL: nil,
+                isError: false
+            )
+        }
         .onExitCommand {
             print("Ollo: Exiting app via escape key.")
             NSApp.hide(nil)
@@ -121,13 +138,7 @@ struct ContentView: View {
             WindowPickerView(
                 onCaptured: { savedURL in
                     showingWindowPicker = false
-
-                    showToast(
-                        title: AppConfig.shared.capture.successTitle,
-                        message: AppConfig.shared.capture.successMessage,
-                        screenshotURL: savedURL,
-                        isError: false
-                    )
+                    handleCapturedScreenshot(at: savedURL)
                 },
                 onCancel: {
                     showingWindowPicker = false
@@ -172,7 +183,7 @@ struct ContentView: View {
                 toast = nil
             }
         }
-        
+
     }
 
     private var header: some View {
@@ -361,7 +372,7 @@ struct ContentView: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             Circle()
                 .fill(Color(red: 0.43, green: 0.83, blue: 0.62))
                 .frame(width: 6, height: 6)
@@ -372,18 +383,67 @@ struct ContentView: View {
             Spacer()
 
             if !showingLibrary {
+                Button {
+                    copyModeEnabled.toggle()
+
+                    let settings = AppConfig.shared.copyMode
+                    showToast(
+                        title: copyModeEnabled
+                            ? settings.enabledLabel
+                            : settings.disabledLabel,
+                        message: copyModeEnabled
+                            ? settings.enabledMessage
+                            : settings.disabledMessage,
+                        screenshotURL: nil,
+                        isError: false
+                    )
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(
+                            systemName: copyModeEnabled
+                                ? "doc.on.clipboard.fill"
+                                : "doc.on.clipboard"
+                        )
+
+                        Text(copyModeEnabled ? "Copy Mode On" : "Copy Mode Off")
+
+                        Text("⌘C")
+                            .font(.system(size: 9, design: .monospaced))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 3)
+                            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(
+                        copyModeEnabled
+                            ? Color(red: 0.24, green: 0.32, blue: 0.27)
+                            : Color.white.opacity(0.06),
+                        in: RoundedRectangle(cornerRadius: 8)
+                    )
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(
+                                copyModeEnabled
+                                    ? Color.green.opacity(0.4)
+                                    : Color.white.opacity(0.08),
+                                lineWidth: 1
+                            )
+                    }
+                }
+                .buttonStyle(.plain)
+
                 Text("↑ ↓ Navigate")
                 Text("↵ Select")
                 Text("esc Close")
             } else {
-                Text("⌘ V  Copy image — coming soon")
+                Text("⌘ V  Copy image")
             }
         }
         .font(.system(size: 10, weight: .medium))
-        .foregroundStyle(.white.opacity(0.38))
+        .foregroundStyle(.white.opacity(0.48))
     }
 
-    
     private func moveSelection(_ direction: MoveCommandDirection) {
         let actions = filteredActions
         guard !actions.isEmpty, !showingLibrary else { return }
@@ -417,7 +477,6 @@ struct ContentView: View {
         }
     }
 
-
     private func perform(_ action: CaptureAction) {
         selectedAction = action
 
@@ -431,12 +490,7 @@ struct ContentView: View {
                     let savedURL =
                         try await ScreenshotService.captureMainDisplay()
 
-                    showToast(
-                        title: AppConfig.shared.capture.successTitle,
-                        message: AppConfig.shared.capture.successMessage,
-                        screenshotURL: savedURL,
-                        isError: false
-                    )
+                    handleCapturedScreenshot(at: savedURL)
                 } catch {
                     showToast(
                         title: AppConfig.shared.capture.failureTitle,
@@ -452,6 +506,36 @@ struct ContentView: View {
                 title: AppConfig.shared.capture.failureTitle,
                 message: "This capture mode has not been implemented yet.",
                 screenshotURL: nil,
+                isError: true
+            )
+        }
+    }
+
+    private func handleCapturedScreenshot(at url: URL) {
+        guard copyModeEnabled else {
+            showToast(
+                title: AppConfig.shared.capture.successTitle,
+                message: AppConfig.shared.capture.successMessage,
+                screenshotURL: url,
+                isError: false
+            )
+            return
+        }
+
+        do {
+            try ClipboardService.copyImage(at: url)
+
+            showToast(
+                title: AppConfig.shared.capture.successTitle,
+                message: AppConfig.shared.copyMode.copiedMessage,
+                screenshotURL: url,
+                isError: false
+            )
+        } catch {
+            showToast(
+                title: AppConfig.shared.capture.successTitle,
+                message: AppConfig.shared.copyMode.copyFailureMessage,
+                screenshotURL: url,
                 isError: true
             )
         }

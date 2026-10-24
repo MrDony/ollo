@@ -31,6 +31,7 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
     private var navigationKeyMonitor: Any?
     private var escapeKeyMonitor: Any?
     private var escapeHotKeyID: UInt32?
+    private var copyModeHotKeyID: UInt32?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -145,6 +146,18 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
         ) { [weak self] in
             self?.dismissOllo()
         }
+
+        let copyMode = AppConfig.shared.copyMode
+
+        copyModeHotKeyID = shortcutService.register(
+            key: copyMode.shortcutKey,
+            modifiers: copyMode.shortcutModifiers
+        ) {
+            NotificationCenter.default.post(
+                name: .olloToggleCopyMode,
+                object: nil
+            )
+        }
     }
 
     private func dismissOllo() {
@@ -153,6 +166,10 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
         if let id = escapeHotKeyID {
             shortcutService.unregister(id: id)
             escapeHotKeyID = nil
+        }
+        if let id = copyModeHotKeyID {
+            shortcutService.unregister(id: id)
+            copyModeHotKeyID = nil
         }
 
         NSApp.hide(nil)
@@ -215,4 +232,7 @@ extension Notification.Name {
 
     static let olloConfirmSelection =
         Notification.Name("ollo.confirmSelection")
+
+    static let olloToggleCopyMode =
+        Notification.Name("ollo.toggleCopyMode")
 }

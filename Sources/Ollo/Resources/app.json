@@ -54,5 +54,17 @@
         "showOlloModifiers": [
             "option"
         ]
+    },
+    "copyMode": {
+        "enabledLabel": "Copy Mode On",
+        "disabledLabel": "Copy Mode Off",
+        "enabledMessage": "Screenshots will be saved and copied to the clipboard.",
+        "disabledMessage": "Screenshots will only be saved.",
+        "copiedMessage": "Screenshot saved and copied to clipboard.",
+        "copyFailureMessage": "Screenshot saved, but copying to the clipboard failed.",
+        "shortcutKey": "c",
+        "shortcutModifiers": [
+            "command"
+        ]
     }
 }

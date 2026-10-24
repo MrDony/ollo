@@ -8,6 +8,7 @@ struct AppConfig: Decodable {
     let windowPicker: WindowPickerSettings
     let library: LibrarySettings
     let shortcuts: ShortcutSettings
+    let copyMode: CopyModeSettings
 
     static let shared: AppConfig = {
         guard
@@ -84,4 +85,15 @@ struct ShortcutSettings: Decodable {
     let captureScreenKey: String
     let modifierKeys: [String]
     let showOlloModifiers: [String]
+}
+
+struct CopyModeSettings: Decodable {
+    let enabledLabel: String
+    let disabledLabel: String
+    let enabledMessage: String
+    let disabledMessage: String
+    let copiedMessage: String
+    let copyFailureMessage: String
+    let shortcutKey: String
+    let shortcutModifiers: [String]
 }
