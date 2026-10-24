@@ -119,6 +119,8 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func showOllo(_ window: NSWindow) {
+        guard !window.isVisible else { return }
+
         // Keep the launcher above ordinary application windows.
         window.level = .floating
         window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
@@ -133,12 +135,14 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
 
         DispatchQueue.main.async {
             window.makeKeyAndOrderFront(nil)
+            
             window.makeMain()
 
             print("Ollo: Deferred is key window = \(window.isKeyWindow)")
             print("Ollo: Deferred key window = \(NSApp.keyWindow?.title ?? "nil")")
         }
         installNavigationKeyMonitor()
+        installOutsideClickMonitor()
 
         escapeHotKeyID = shortcutService.register(
             key: "escape",
@@ -180,9 +184,26 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
 
         outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(
             matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
-        ) { [weak self] _ in
+        ) { [weak self] event in
+            let clickLocation = NSEvent.mouseLocation
+
             Task { @MainActor in
-                self?.dismissOllo()
+                guard
+                    let self,
+                    let window = NSApp.windows.first(where: {
+                        $0.title == "Ollo" && $0.isVisible
+                    })
+                else {
+                    return
+                }
+
+                let frame = window.frame
+
+                if frame.contains(clickLocation) {
+                    return
+                }
+
+                self.dismissOllo()
             }
         }
     }
