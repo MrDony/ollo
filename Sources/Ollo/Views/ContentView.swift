@@ -8,12 +8,18 @@ private struct DemoCapture: Identifiable {
     let symbol: String
 }
 
+private struct ScreenshotToast: Identifiable {
+    let id = UUID()
+    let title: String
+    let message: String
+    let screenshotURL: URL?
+    let isError: Bool
+}
+
 struct ContentView: View {
     @State private var query = ""
     @State private var showingLibrary = false
-    @State private var showingNotice = false
-    @State private var noticeTitle = ""
-    @State private var noticeMessage = ""
+    @State private var toast: ScreenshotToast?
     @State private var selectedAction: CaptureAction = .window
     @State private var showingWindowPicker = false
     @FocusState private var focusedAction: CaptureAction?
@@ -84,7 +90,6 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: .olloConfirmSelection)) { _ in
             guard !showingLibrary,
                 !showingWindowPicker,
-                !showingNotice,
                 filteredActions.contains(selectedAction)
             else { return }
 
@@ -104,7 +109,6 @@ struct ContentView: View {
         .onKeyPress(.return) {
             guard !showingLibrary,
                 !showingWindowPicker,
-                !showingNotice,
                 filteredActions.contains(selectedAction)
             else {
                 return .ignored
@@ -113,29 +117,62 @@ struct ContentView: View {
             perform(selectedAction)
             return .handled
         }
-        .alert(noticeTitle, isPresented: $showingNotice) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(noticeMessage)
-        }
         .sheet(isPresented: $showingWindowPicker) {
             WindowPickerView(
                 onCaptured: { savedURL in
                     showingWindowPicker = false
 
-                    noticeTitle = AppConfig.shared.capture.successTitle
-                    noticeMessage = """
-                        \(AppConfig.shared.capture.successMessage)
-
-                        \(savedURL.path)
-                        """
-                    showingNotice = true
+                    showToast(
+                        title: AppConfig.shared.capture.successTitle,
+                        message: AppConfig.shared.capture.successMessage,
+                        screenshotURL: savedURL,
+                        isError: false
+                    )
                 },
                 onCancel: {
                     showingWindowPicker = false
+                },
+                onError: { message in
+                    showingWindowPicker = false
+
+                    showToast(
+                        title: AppConfig.shared.capture.failureTitle,
+                        message: message,
+                        screenshotURL: nil,
+                        isError: true
+                    )
                 }
             )
+        }.overlay(alignment: .bottom) {
+            if let toast {
+                ScreenshotToastView(
+                    title: toast.title,
+                    message: toast.message,
+                    screenshotURL: toast.screenshotURL,
+                    isError: toast.isError
+                )
+                .padding(.horizontal, 24)
+                .padding(.bottom, 48)
+                .transition(
+                    .move(edge: .bottom)
+                        .combined(with: .opacity)
+                )
+                .zIndex(1)
+            }
         }
+        .animation(.spring(response: 0.35, dampingFraction: 0.82), value: toast?.id)
+        .task(id: toast?.id) {
+            guard toast != nil else { return }
+
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+
+            guard !Task.isCancelled else { return }
+
+            withAnimation {
+                toast = nil
+            }
+        }
+        
     }
 
     private var header: some View {
@@ -394,25 +431,45 @@ struct ContentView: View {
                     let savedURL =
                         try await ScreenshotService.captureMainDisplay()
 
-                    noticeTitle = AppConfig.shared.capture.successTitle
-                    noticeMessage = """
-                        \(AppConfig.shared.capture.successMessage)
-
-                        \(savedURL.path)
-                        """
+                    showToast(
+                        title: AppConfig.shared.capture.successTitle,
+                        message: AppConfig.shared.capture.successMessage,
+                        screenshotURL: savedURL,
+                        isError: false
+                    )
                 } catch {
-                    noticeTitle = AppConfig.shared.capture.failureTitle
-                    noticeMessage = error.localizedDescription
+                    showToast(
+                        title: AppConfig.shared.capture.failureTitle,
+                        message: error.localizedDescription,
+                        screenshotURL: nil,
+                        isError: true
+                    )
                 }
-
-                showingNotice = true
             }
 
         case .otherScreen, .region:
-            noticeTitle = AppConfig.shared.capture.failureTitle
-            noticeMessage = "This capture mode has not been implemented yet."
-            showingNotice = true
+            showToast(
+                title: AppConfig.shared.capture.failureTitle,
+                message: "This capture mode has not been implemented yet.",
+                screenshotURL: nil,
+                isError: true
+            )
         }
     }
 
+    private func showToast(
+        title: String,
+        message: String,
+        screenshotURL: URL?,
+        isError: Bool
+    ) {
+        withAnimation {
+            toast = ScreenshotToast(
+                title: title,
+                message: message,
+                screenshotURL: screenshotURL,
+                isError: isError
+            )
+        }
+    }
 }

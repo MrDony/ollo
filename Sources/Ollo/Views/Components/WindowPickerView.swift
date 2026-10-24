@@ -4,6 +4,7 @@ import SwiftUI
 struct WindowPickerView: View {
     let onCaptured: (URL) -> Void
     let onCancel: () -> Void
+    let onError: (String) -> Void
 
     @State private var windows: [WindowCaptureOption] = []
     @State private var isLoading = true
@@ -100,19 +101,7 @@ struct WindowPickerView: View {
         .task {
             await loadWindows()
         }
-        .alert(
-            AppConfig.shared.capture.failureTitle,
-            isPresented: Binding(
-                get: { errorMessage != nil && !isLoading },
-                set: { if !$0 { errorMessage = nil } }
-            )
-        ) {
-            Button(AppConfig.shared.ui.confirmationButton) {
-                errorMessage = nil
-            }
-        } message: {
-            Text(errorMessage ?? "")
-        }
+        
     }
 
     @MainActor
@@ -143,7 +132,7 @@ struct WindowPickerView: View {
                 onCaptured(url)
             } catch {
                 isCapturing = false
-                errorMessage = error.localizedDescription
+                onError(error.localizedDescription)
             }
         }
     }
