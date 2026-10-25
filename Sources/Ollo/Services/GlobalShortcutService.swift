@@ -18,7 +18,7 @@ final class GlobalShortcutService {
             print("Ollo: Unsupported shortcut key: \(key)")
             return nil
         }
-
+        print("Ollo: Registering global shortcut \(modifiers) + \(key) with keyCode \(keyCode)")
         installEventHandlerIfNeeded()
 
         let hotKeyID = EventHotKeyID(

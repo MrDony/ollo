@@ -1,3 +1,4 @@
+// Sources/Ollo/App/OlloApp.swift
 import AppKit
 import SwiftUI
 
@@ -9,12 +10,21 @@ struct OlloApp: App {
     var body: some Scene {
         WindowGroup("Ollo") {
             ContentView()
+                .background(WindowAccessor())
                 .frame(minWidth: 680, minHeight: 560)
                 .onAppear {
                     DispatchQueue.main.async {
-                        NSApp.windows
-                            .filter { $0.title == "Ollo" }
-                            .forEach { $0.orderOut(nil) }
+                        print("Ollo: ContentView appeared; hiding launcher window if present")
+                        guard
+                            let window = NSApp.windows.first(where: {
+                                $0.title == "Ollo"
+                            })
+                        else {
+                            print("Ollo: No launcher window found")
+                            return
+                        }
+                        print("Ollo: Hiding launcher window on appear")
+                        window.orderOut(nil)
                     }
                 }
         }
@@ -29,11 +39,12 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
 
     private var outsideClickMonitor: Any?
     private var navigationKeyMonitor: Any?
-    private var escapeKeyMonitor: Any?
     private var escapeHotKeyID: UInt32?
     private var copyModeHotKeyID: UInt32?
+    private var isShowingOllo = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        print("Ollo: applicationDidFinishLaunching called")
         NSApp.setActivationPolicy(.regular)
 
         let shortcuts = AppConfig.shared.shortcuts
@@ -112,71 +123,77 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
         }
 
         if window.isVisible {
+            print("Ollo: Hiding launcher")
             dismissOllo()
         } else {
+            print("Ollo: Showing launcher")
             showOllo(window)
         }
     }
 
     private func showOllo(_ window: NSWindow) {
-        guard !window.isVisible else { return }
+        guard !isShowingOllo else { return }
 
-        // Keep the launcher above ordinary application windows.
+        isShowingOllo = true
+
         window.level = .floating
         window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
 
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
 
-        print("Ollo: Window visible = \(window.isVisible)")
-        print("Ollo: Window can become key = \(window.canBecomeKey)")
-        print("Ollo: Is key window = \(window.isKeyWindow)")
-        print("Ollo: App active = \(NSApp.isActive)")
+        window.makeKeyAndOrderFront(nil)
+        window.makeMain()
 
-        DispatchQueue.main.async {
-            window.makeKeyAndOrderFront(nil)
-            
-            window.makeMain()
-
-            print("Ollo: Deferred is key window = \(window.isKeyWindow)")
-            print("Ollo: Deferred key window = \(NSApp.keyWindow?.title ?? "nil")")
-        }
         installNavigationKeyMonitor()
         installOutsideClickMonitor()
-
-        escapeHotKeyID = shortcutService.register(
-            key: "escape",
-            modifiers: []
-        ) { [weak self] in
-            self?.dismissOllo()
+        print("Ollo: Showing Ollo window and installing shortcuts")
+        if escapeHotKeyID == nil {
+            escapeHotKeyID = shortcutService.register(
+                key: "escape",
+                modifiers: []
+            ) { [weak self] in
+                self?.dismissOllo()
+            }
         }
 
-        let copyMode = AppConfig.shared.copyMode
+        if copyModeHotKeyID == nil {
+            let copyMode = AppConfig.shared.copyMode
 
-        copyModeHotKeyID = shortcutService.register(
-            key: copyMode.shortcutKey,
-            modifiers: copyMode.shortcutModifiers
-        ) {
-            NotificationCenter.default.post(
-                name: .olloToggleCopyMode,
-                object: nil
-            )
+            copyModeHotKeyID = shortcutService.register(
+                key: copyMode.shortcutKey,
+                modifiers: copyMode.shortcutModifiers
+            ) {
+                NotificationCenter.default.post(
+                    name: .olloToggleCopyMode,
+                    object: nil
+                )
+            }
         }
+        print("Ollo: Show Ollo complete")
     }
 
-    private func dismissOllo() {
-        removeOutsideClickMonitor()
+    func dismissOllo() {
+        guard isShowingOllo else { return }
 
+        isShowingOllo = false
+        removeOutsideClickMonitor()
         if let id = escapeHotKeyID {
             shortcutService.unregister(id: id)
             escapeHotKeyID = nil
         }
+
         if let id = copyModeHotKeyID {
             shortcutService.unregister(id: id)
             copyModeHotKeyID = nil
         }
+        if let window = NSApp.windows.first(where: {
+            $0.title == "Ollo"
+        }) {
+            window.orderOut(nil)
+        }
 
-        NSApp.hide(nil)
+        print("Ollo: Dismissing Ollo window and unregistering shortcuts complete")
     }
 
     private func installOutsideClickMonitor() {
@@ -215,33 +232,6 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
         outsideClickMonitor = nil
     }
 
-    private func installEscapeKeyMonitor() {
-        guard escapeKeyMonitor == nil else { return }
-
-        escapeKeyMonitor = NSEvent.addLocalMonitorForEvents(
-            matching: .keyDown
-        ) { [weak self] event in
-            print("Ollo: Local key event received, keyCode = \(event.keyCode)")
-            guard event.keyCode == 53 else {
-                return event
-            }
-            print("Ollo: Escape detected")
-
-            Task { @MainActor in
-                guard let self,
-                    NSApp.windows.contains(where: {
-                        $0.title == "Ollo" && $0.isVisible
-                    })
-                else {
-                    return
-                }
-
-                self.dismissOllo()
-            }
-
-            return nil
-        }
-    }
 }
 
 extension Notification.Name {
