@@ -16,6 +16,10 @@
         "noDisplayMessage": "No available display was found.",
         "saveFailureMessage": "Ollo could not save the screenshot."
     },
+    "window": {
+        "minWidth": 760,
+        "minHeight": 620
+    },
     "ui": {
         "confirmationButton": "OK"
     },

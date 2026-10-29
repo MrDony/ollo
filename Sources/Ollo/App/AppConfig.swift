@@ -9,6 +9,7 @@ struct AppConfig: Decodable {
     let library: LibrarySettings
     let shortcuts: ShortcutSettings
     let copyMode: CopyModeSettings
+    let window: WindowSettings
 
     static let shared: AppConfig = {
         guard
@@ -96,4 +97,9 @@ struct CopyModeSettings: Decodable {
     let copyFailureMessage: String
     let shortcutKey: String
     let shortcutModifiers: [String]
+}
+
+struct WindowSettings: Decodable {
+    let minWidth: Int
+    let minHeight: Int
 }

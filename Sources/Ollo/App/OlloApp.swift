@@ -9,27 +9,26 @@ struct OlloApp: App {
 
     var body: some Scene {
         WindowGroup("Ollo") {
-            ContentView()
-                .background(WindowAccessor())
-                .frame(minWidth: 680, minHeight: 560)
+            EmptyView()
                 .onAppear {
                     DispatchQueue.main.async {
-                        print("Ollo: ContentView appeared; hiding launcher window if present")
                         guard
                             let window = NSApp.windows.first(where: {
                                 $0.title == "Ollo"
                             })
                         else {
-                            print("Ollo: No launcher window found")
                             return
                         }
-                        print("Ollo: Hiding launcher window on appear")
+
                         window.orderOut(nil)
                     }
                 }
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 760, height: 620)
+        .defaultSize(
+            width: CGFloat(AppConfig.shared.window.minWidth),
+            height: CGFloat(AppConfig.shared.window.minHeight)
+        )
     }
 }
 
@@ -37,6 +36,7 @@ struct OlloApp: App {
 final class OlloAppDelegate: NSObject, NSApplicationDelegate {
     private let shortcutService = GlobalShortcutService()
 
+    private var olloPanel: OlloPanel?
     private var outsideClickMonitor: Any?
     private var navigationKeyMonitor: Any?
     private var escapeHotKeyID: UInt32?
@@ -45,7 +45,9 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         print("Ollo: applicationDidFinishLaunching called")
-        NSApp.setActivationPolicy(.regular)
+
+        NSApp.setActivationPolicy(.accessory)
+        createOlloPanel()
 
         let shortcuts = AppConfig.shared.shortcuts
 
@@ -66,7 +68,56 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
             )
         }
 
-        print("Ollo: App launched; waiting for SwiftUI window.")
+        print("Ollo: App launched; panel created and hidden.")
+    }
+
+    private func createOlloPanel() {
+        
+        let panel = OlloPanel(
+            contentRect: NSRect(
+                x: 0,
+                y: 0,
+                width: AppConfig.shared.window.minWidth,
+                height: AppConfig.shared.window.minHeight
+            ),
+            styleMask: [
+                .titled,
+                .fullSizeContentView,
+            ],
+            backing: .buffered,
+            defer: false
+        )
+
+        panel.title = "Ollo"
+        panel.titleVisibility = .hidden
+        panel.titlebarAppearsTransparent = true
+        panel.isMovableByWindowBackground = true
+        panel.isReleasedWhenClosed = false
+        panel.hidesOnDeactivate = false
+
+        // Hide all standard macOS window controls.
+        panel.standardWindowButton(.closeButton)?.isHidden = true
+        panel.standardWindowButton(.miniaturizeButton)?.isHidden = true
+        panel.standardWindowButton(.zoomButton)?.isHidden = true
+
+        panel.level = .floating
+        panel.collectionBehavior = [
+            .fullScreenAuxiliary,
+            .canJoinAllSpaces,
+        ]
+
+        panel.contentViewController = NSHostingController(
+            rootView: ContentView()
+        )
+
+        panel.setContentSize(NSSize(width: AppConfig.shared.window.minWidth, height: AppConfig.shared.window.minHeight))
+        panel.center()
+        panel.orderOut(nil)
+
+        olloPanel = panel
+
+        print("Ollo: Fixed-size, centered NSPanel created.")
+
     }
 
     private func installNavigationKeyMonitor() {
@@ -76,6 +127,7 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
             matching: .keyDown
         ) { event in
             let isOlloKeyWindow = NSApp.keyWindow?.title == "Ollo"
+
             print(
                 "Ollo: key=\(event.keyCode), " + "isOlloKeyWindow=\(isOlloKeyWindow)"
             )
@@ -91,17 +143,17 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
             case 124: direction = "right"
             case 125: direction = "down"
             case 126: direction = "up"
+
             case 36, 76:
                 NotificationCenter.default.post(
                     name: .olloConfirmSelection,
                     object: nil
                 )
                 return nil
+
             default:
                 return event
             }
-
-            print("Ollo: Posting navigation: \(direction)")
 
             NotificationCenter.default.post(
                 name: .olloNavigateSelection,
@@ -113,41 +165,46 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func toggleOllo() {
-        guard
-            let window = NSApp.windows.first(where: {
-                $0.title == "Ollo"
-            })
-        else {
-            print("Ollo: No launcher window found")
+        guard let panel = olloPanel else {
+            print("Ollo: Panel not found")
             return
         }
 
-        if window.isVisible {
+        if isShowingOllo {
             print("Ollo: Hiding launcher")
             dismissOllo()
         } else {
             print("Ollo: Showing launcher")
-            showOllo(window)
+            showOllo(panel)
         }
     }
 
-    private func showOllo(_ window: NSWindow) {
+    private func showOllo(_ panel: OlloPanel) {
         guard !isShowingOllo else { return }
 
         isShowingOllo = true
 
-        window.level = .floating
-        window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+        panel.level = .floating
+        panel.collectionBehavior = [
+            .fullScreenAuxiliary,
+            .canJoinAllSpaces,
+        ]
 
-        NSApp.setActivationPolicy(.regular)
+        NSApp.setActivationPolicy(.accessory)
         NSApp.activate(ignoringOtherApps: true)
 
-        window.makeKeyAndOrderFront(nil)
-        window.makeMain()
+        // Restore the designed dimensions and center on every opening.
+        panel.setContentSize(NSSize(width: AppConfig.shared.window.minWidth, height: AppConfig.shared.window.minHeight))
+        panel.center()
+
+        panel.makeKeyAndOrderFront(nil)
+        panel.orderFrontRegardless()
 
         installNavigationKeyMonitor()
         installOutsideClickMonitor()
-        print("Ollo: Showing Ollo window and installing shortcuts")
+
+        print("Ollo: Panel shown; registering temporary shortcuts.")
+
         if escapeHotKeyID == nil {
             escapeHotKeyID = shortcutService.register(
                 key: "escape",
@@ -170,7 +227,8 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
                 )
             }
         }
-        print("Ollo: Show Ollo complete")
+
+        print("Ollo: Show complete.")
     }
 
     func dismissOllo() {
@@ -178,6 +236,7 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
 
         isShowingOllo = false
         removeOutsideClickMonitor()
+
         if let id = escapeHotKeyID {
             shortcutService.unregister(id: id)
             escapeHotKeyID = nil
@@ -187,36 +246,34 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
             shortcutService.unregister(id: id)
             copyModeHotKeyID = nil
         }
-        if let window = NSApp.windows.first(where: {
-            $0.title == "Ollo"
-        }) {
-            window.orderOut(nil)
-        }
 
-        print("Ollo: Dismissing Ollo window and unregistering shortcuts complete")
+        olloPanel?.orderOut(nil)
+
+        print("Ollo: Panel hidden; temporary shortcuts unregistered.")
     }
 
     private func installOutsideClickMonitor() {
         guard outsideClickMonitor == nil else { return }
 
         outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(
-            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
-        ) { [weak self] event in
+            matching: [
+                .leftMouseDown,
+                .rightMouseDown,
+                .otherMouseDown,
+            ]
+        ) { [weak self] _ in
             let clickLocation = NSEvent.mouseLocation
 
             Task { @MainActor in
                 guard
                     let self,
-                    let window = NSApp.windows.first(where: {
-                        $0.title == "Ollo" && $0.isVisible
-                    })
+                    let panel = self.olloPanel,
+                    panel.isVisible
                 else {
                     return
                 }
 
-                let frame = window.frame
-
-                if frame.contains(clickLocation) {
+                if panel.frame.contains(clickLocation) {
                     return
                 }
 
@@ -231,7 +288,6 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
         NSEvent.removeMonitor(monitor)
         outsideClickMonitor = nil
     }
-
 }
 
 extension Notification.Name {
