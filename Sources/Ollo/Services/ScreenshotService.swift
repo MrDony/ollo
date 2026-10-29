@@ -38,9 +38,15 @@ enum ScreenshotService {
             throw CaptureError.noDisplay
         }
 
+        let olloProcessID = ProcessInfo.processInfo.processIdentifier
+
+        let olloWindows = content.windows.filter { window in
+            window.owningApplication?.processID == olloProcessID
+        }
+
         let filter = SCContentFilter(
             display: display,
-            excludingWindows: []
+            excludingWindows: olloWindows
         )
 
         let configuration = SCStreamConfiguration()
@@ -77,6 +83,7 @@ enum ScreenshotService {
                 // Excludes menu bar extras, Control Centre, and background apps.
                 return app.applicationName != "Control Centre"
                     && app.applicationName != "Dock"
+                    && app.applicationName != "Ollo" // itself
                     && app.applicationName != "WindowManager"
                     && app.applicationName != "loginwindow"
                     && app.applicationName != "Notification Centre"
