@@ -20,8 +20,16 @@
         "minWidth": 760,
         "minHeight": 620
     },
+    "controls": {
+        "directionUp": "up",
+        "directionDown": "down",
+        "directionLeft": "left",
+        "directionRight": "right",
+        "directionBack": "back"
+    },
     "ui": {
-        "confirmationButton": "OK"
+        "confirmationButton": "OK",
+        "toastShownTime": 4000000000
     },
     "windowPicker": {
         "title": "Choose a Window",

@@ -72,7 +72,7 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func createOlloPanel() {
-        
+
         let panel = OlloPanel(
             contentRect: NSRect(
                 x: 0,
@@ -110,7 +110,9 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
             rootView: ContentView()
         )
 
-        panel.setContentSize(NSSize(width: AppConfig.shared.window.minWidth, height: AppConfig.shared.window.minHeight))
+        panel.setContentSize(
+            NSSize(
+                width: AppConfig.shared.window.minWidth, height: AppConfig.shared.window.minHeight))
         panel.center()
         panel.orderOut(nil)
 
@@ -139,10 +141,10 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
             let direction: String
 
             switch event.keyCode {
-            case 123: direction = "left"
-            case 124: direction = "right"
-            case 125: direction = "down"
-            case 126: direction = "up"
+            case 123: direction = AppConfig.shared.controls.directionLeft
+            case 124: direction = AppConfig.shared.controls.directionRight
+            case 125: direction = AppConfig.shared.controls.directionDown
+            case 126: direction = AppConfig.shared.controls.directionUp
 
             case 36, 76:
                 NotificationCenter.default.post(
@@ -150,7 +152,9 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
                     object: nil
                 )
                 return nil
-
+            case 51:
+                // backspace pressed. pull out of library view
+                direction = AppConfig.shared.controls.directionBack
             default:
                 return event
             }
@@ -194,7 +198,9 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
 
         // Restore the designed dimensions and center on every opening.
-        panel.setContentSize(NSSize(width: AppConfig.shared.window.minWidth, height: AppConfig.shared.window.minHeight))
+        panel.setContentSize(
+            NSSize(
+                width: AppConfig.shared.window.minWidth, height: AppConfig.shared.window.minHeight))
         panel.center()
 
         panel.makeKeyAndOrderFront(nil)

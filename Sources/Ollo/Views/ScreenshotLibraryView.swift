@@ -1,4 +1,3 @@
-
 import AppKit
 import SwiftUI
 
@@ -41,7 +40,7 @@ struct ScreenshotLibraryView: View {
                 }
             }
         }
-        .frame(minWidth: CGFloat(AppConfig.shared.window.minWidth), minHeight: 480)
+        .frame(minWidth: CGFloat(AppConfig.shared.window.minWidth))
         .task {
             reloadScreenshots()
         }

@@ -10,6 +10,7 @@ struct AppConfig: Decodable {
     let shortcuts: ShortcutSettings
     let copyMode: CopyModeSettings
     let window: WindowSettings
+    let controls: Controls
 
     static let shared: AppConfig = {
         guard
@@ -52,6 +53,7 @@ struct CaptureSettings: Decodable {
 
 struct UISettings: Decodable {
     let confirmationButton: String
+    let toastShownTime: UInt64
 }
 
 struct WindowPickerSettings: Decodable {
@@ -102,4 +104,12 @@ struct CopyModeSettings: Decodable {
 struct WindowSettings: Decodable {
     let minWidth: Int
     let minHeight: Int
+}
+
+struct Controls: Decodable {
+    let directionUp: String
+    let directionDown: String
+    let directionLeft: String
+    let directionRight: String
+    let directionBack: String
 }

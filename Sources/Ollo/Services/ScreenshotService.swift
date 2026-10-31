@@ -147,6 +147,7 @@ enum ScreenshotService {
                 isDirectory: true
             )
 
+        // override directory here with the directory being identified by the user in settings
         do {
             try fileManager.createDirectory(
                 at: directory,

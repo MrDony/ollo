@@ -24,7 +24,7 @@ enum ScreenshotLibraryService {
                 config.storage.directoryName,
                 isDirectory: true
             )
-
+        // override directory here with the directory being identified by the user in settings
         guard fileManager.fileExists(atPath: directory.path) else {
             return []
         }

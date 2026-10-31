@@ -19,7 +19,7 @@ private struct ScreenshotToast: Identifiable {
 }
 
 struct ContentView: View {
-    @State private var query = ""
+    @State private var searchQuery = ""
     @State private var showingLibrary = false
     @State private var toast: ScreenshotToast?
     @State private var selectedAction: CaptureAction = .window
@@ -51,11 +51,11 @@ struct ContentView: View {
     ]
 
     private var filteredActions: [CaptureAction] {
-        guard !query.isEmpty else { return CaptureAction.allCases }
+        guard !searchQuery.isEmpty else { return CaptureAction.allCases }
 
         return CaptureAction.allCases.filter {
-            $0.title.localizedCaseInsensitiveContains(query)
-                || $0.subtitle.localizedCaseInsensitiveContains(query)
+            $0.title.localizedCaseInsensitiveContains(searchQuery)
+                || $0.subtitle.localizedCaseInsensitiveContains(searchQuery)
         }
     }
 
@@ -83,10 +83,11 @@ struct ContentView: View {
             guard let direction = notification.object as? String else { return }
 
             switch direction {
-            case "left": moveSelection(.left)
-            case "right": moveSelection(.right)
-            case "up": moveSelection(.up)
-            case "down": moveSelection(.down)
+            case AppConfig.shared.controls.directionLeft: moveSelection(.left)
+            case AppConfig.shared.controls.directionRight: moveSelection(.right)
+            case AppConfig.shared.controls.directionUp: moveSelection(.up)
+            case AppConfig.shared.controls.directionDown: moveSelection(.down)
+            case AppConfig.shared.controls.directionBack: goBackIfRequired()
             default: break
             }
         }
@@ -118,7 +119,7 @@ struct ContentView: View {
             print("Ollo: Exiting app via escape key.")
             NSApp.hide(nil)
         }
-        .onChange(of: query) { _, _ in
+        .onChange(of: searchQuery) { _, _ in
             let actions = filteredActions
 
             if !actions.contains(selectedAction), let first = actions.first {
@@ -156,7 +157,7 @@ struct ContentView: View {
                     )
                 }
             )
-        }.overlay(alignment: .bottom) {
+        }.overlay(alignment: .top) {
             if let toast {
                 ScreenshotToastView(
                     title: toast.title,
@@ -165,9 +166,9 @@ struct ContentView: View {
                     isError: toast.isError
                 )
                 .padding(.horizontal, 24)
-                .padding(.bottom, 48)
+                .padding(.top, 4)
                 .transition(
-                    .move(edge: .bottom)
+                    .move(edge: .top)
                         .combined(with: .opacity)
                 )
                 .zIndex(1)
@@ -177,7 +178,7 @@ struct ContentView: View {
         .task(id: toast?.id) {
             guard toast != nil else { return }
 
-            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            try? await Task.sleep(nanoseconds: AppConfig.shared.ui.toastShownTime)
 
             guard !Task.isCancelled else { return }
 
@@ -223,7 +224,7 @@ struct ContentView: View {
             Button {
                 withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
                     showingLibrary.toggle()
-                    query = ""
+                    searchQuery = ""
                 }
             } label: {
                 Image(systemName: showingLibrary ? "arrow.left" : "clock.arrow.circlepath")
@@ -242,7 +243,7 @@ struct ContentView: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.white.opacity(0.42))
 
-                TextField("Search capture actions…", text: $query)
+                TextField("Search capture actions…", text: $searchQuery)
                     .textFieldStyle(.plain)
                     .font(.system(size: 14))
             }
@@ -277,7 +278,7 @@ struct ContentView: View {
                     }
                 }
             }
-            .animation(.spring(response: 0.28, dampingFraction: 0.82), value: query)
+            .animation(.spring(response: 0.28, dampingFraction: 0.82), value: searchQuery)
         }
     }
 
@@ -440,6 +441,7 @@ struct ContentView: View {
                 Text("esc Close")
             } else {
                 Text("⌘ V  Copy image")
+                    .padding(.vertical, 9)
             }
         }
         .font(.system(size: 10, weight: .medium))
@@ -479,7 +481,26 @@ struct ContentView: View {
         }
     }
 
+    private func goBackIfRequired() {
+        print(
+            "Ollo: going back. showWindowPicker: \(showingWindowPicker), showingLibrary: \(showingLibrary)"
+        )
+        if showingWindowPicker {
+            showingWindowPicker = false
+            return
+        }
+        if showingLibrary {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                showingLibrary.toggle()
+                searchQuery = ""
+            }
+            return
+        }
+        searchQuery = String(searchQuery.dropLast())
+    }
+
     private func perform(_ action: CaptureAction) {
+        print("Ollo: performing action \(action) \(action)")
         selectedAction = action
 
         switch action {
