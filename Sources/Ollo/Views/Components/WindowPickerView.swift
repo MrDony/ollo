@@ -44,7 +44,9 @@ struct WindowPickerView: View {
                         systemImage: "macwindow"
                     )
                 } else {
-                    windowList
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.84)) {
+                        windowList
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -53,13 +55,19 @@ struct WindowPickerView: View {
         }
         .task {
             await loadWindows()
+            // sleep(1) // slight delay to ensure the view is fully rendered before capturing
         }
         .onReceive(
-            NotificationCenter.default.publisher(for: .olloConfirmSelection)
+            NotificationCenter.default.publisher(for: .olloCaptureSelectedWindow)
         ) { _ in
-            if let selectedWindow {
-                capture(selectedWindow)
+            guard !isLoading,
+                !isCapturing,
+                let selectedWindow
+            else {
+                return
             }
+
+            capture(selectedWindow)
         }
         .onReceive(
             NotificationCenter.default.publisher(for: .olloNavigateSelection)
@@ -254,7 +262,9 @@ struct WindowPickerView: View {
             errorMessage = error.localizedDescription
         }
 
-        isLoading = false
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.84)) {
+            isLoading = false
+        }
     }
 
     private func moveSelection(_ offset: Int) {

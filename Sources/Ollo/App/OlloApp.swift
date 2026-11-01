@@ -325,4 +325,7 @@ extension Notification.Name {
 
     static let olloDismissRequested =
         Notification.Name("olloDismissRequested")
+
+    static let olloCaptureSelectedWindow =
+        Notification.Name("ollo.captureSelectedWindow")
 }

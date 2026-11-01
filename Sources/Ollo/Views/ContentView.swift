@@ -112,11 +112,24 @@ struct ContentView: View {
                 break
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .olloConfirmSelection)) { _ in
+        .onReceive(
+            NotificationCenter.default.publisher(for: .olloConfirmSelection)
+        ) { _ in
+            if showingWindowPicker {
+                // Return confirms the selected window.
+                // The picker is responsible for capturing it.
+                NotificationCenter.default.post(
+                    name: .olloCaptureSelectedWindow,
+                    object: nil
+                )
+                return
+            }
+
             guard !showingLibrary,
-                !showingWindowPicker,
                 filteredActions.contains(selectedAction)
-            else { return }
+            else {
+                return
+            }
 
             perform(selectedAction)
         }
@@ -404,11 +417,16 @@ struct ContentView: View {
     private var windowPickerView: some View {
         WindowPickerView(
             onCaptured: { savedURL in
-                showingWindowPicker = false
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.84)) {
+                    showingWindowPicker = false
+                }
+
                 handleCapturedScreenshot(at: savedURL)
             },
             onCancel: {
-                showingWindowPicker = false
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.84)) {
+                    showingWindowPicker = false
+                }
             },
             onError: { message in
                 showingWindowPicker = false
@@ -558,12 +576,14 @@ struct ContentView: View {
     }
 
     private func perform(_ action: CaptureAction) {
-        print("Ollo (ContentView.swift): performing action \(action) \(action)")
+        print("Ollo (ContentView.swift): performing action \(action)")
         selectedAction = action
 
         switch action {
         case .window:
-            showingWindowPicker = true
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.84)) {
+                showingWindowPicker = true
+            }
 
         case .currentScreen:
             Task { @MainActor in
@@ -595,6 +615,9 @@ struct ContentView: View {
     private func handleCapturedScreenshot(at url: URL) {
         print(
             "Ollo (ContentView.swift): handleCapturedScreenshot with copyModeEnabled:\(copyModeEnabled)"
+        )
+        print(
+            "Ollo (ContentView.swift): showingWindowPicker:\(showingWindowPicker) showingLibrary:\(showingLibrary)"
         )
         guard copyModeEnabled else {
             showToast(
