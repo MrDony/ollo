@@ -66,6 +66,9 @@ struct WindowPickerSettings: Decodable {
     let cancelButton: String
     let applicationFallback: String
     let untitledWindow: String
+    let refreshButton: String
+    let thumbnailLoadingMessage: String
+    let selectionHint: String
 }
 
 struct LibrarySettings: Decodable {

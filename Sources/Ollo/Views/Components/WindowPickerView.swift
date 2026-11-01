@@ -1,4 +1,5 @@
-
+// Sources/Ollo/Views/Components/WindowPickerView.swift
+import AppKit
 import SwiftUI
 
 struct WindowPickerView: View {
@@ -7,6 +8,8 @@ struct WindowPickerView: View {
     let onError: (String) -> Void
 
     @State private var windows: [WindowCaptureOption] = []
+    @State private var thumbnails: [CGWindowID: CGImage] = [:]
+    @State private var selectedWindowID: CGWindowID?
     @State private var isLoading = true
     @State private var isCapturing = false
     @State private var errorMessage: String?
@@ -15,17 +18,13 @@ struct WindowPickerView: View {
         AppConfig.shared.windowPicker
     }
 
+    private var selectedWindow: WindowCaptureOption? {
+        windows.first { $0.id == selectedWindowID }
+    }
+
     var body: some View {
         VStack(spacing: 16) {
-            VStack(spacing: 6) {
-                Text(config.title)
-                    .font(.title2.bold())
-
-                Text(config.description)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity)
+            header
 
             Group {
                 if isLoading {
@@ -43,40 +42,147 @@ struct WindowPickerView: View {
                         systemImage: "macwindow"
                     )
                 } else {
-                    List(windows) { option in
-                        Button {
-                            capture(option)
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "macwindow")
-                                    .font(.title2)
-                                    .frame(width: 32)
-
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(option.title)
-                                        .font(.body.weight(.medium))
-                                        .lineLimit(1)
-
-                                    Text(option.applicationName)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                }
-
-                                Spacer()
-
-                                Image(systemName: "arrow.down.to.line")
-                                    .foregroundStyle(.secondary)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(isCapturing)
-                    }
+                    windowList
                 }
             }
-            .frame(minHeight: 220)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
+            footer
+        }
+        .padding(24)
+        .task {
+            await loadWindows()
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .olloConfirmSelection)
+        ) { _ in
+            if let selectedWindow {
+                capture(selectedWindow)
+            }
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .olloNavigateSelection)
+        ) { notification in
+            guard let direction = notification.object as? String else {
+                return
+            }
+
+            switch direction {
+            case AppConfig.shared.controls.directionDown:
+                moveSelection(1)
+
+            case AppConfig.shared.controls.directionUp:
+                moveSelection(-1)
+
+            default:
+                break
+            }
+        }
+        
+    }
+
+    private var header: some View {
+        VStack(spacing: 6) {
+            Text(config.title)
+                .font(.title2.bold())
+
+            Text(config.description)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var windowList: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 10) {
+                    ForEach(windows) { option in
+                        windowRow(option)
+                            .id(option.id)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            .onChange(of: selectedWindowID) { _, newValue in
+                guard let newValue else { return }
+
+                withAnimation(.easeInOut(duration: 0.15)) {
+                    proxy.scrollTo(newValue, anchor: .center)
+                }
+            }
+        }
+    }
+
+    private func windowRow(_ option: WindowCaptureOption) -> some View {
+        let isSelected = selectedWindowID == option.id
+
+        return Button {
+            selectedWindowID = option.id
+        } label: {
+            HStack(spacing: 14) {
+                Group {
+                    if let image = thumbnails[option.id] {
+                        Image(decorative: image, scale: 1)
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                    } else {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill(.white.opacity(0.06))
+
+                            ProgressView()
+                                .controlSize(.small)
+                        }
+                    }
+                }
+                .frame(width: 144, height: 88)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(option.title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+
+                    Text(option.applicationName)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 4)
+
+                if isSelected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(.purple)
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                isSelected
+                    ? Color.purple.opacity(0.18)
+                    : Color.white.opacity(0.035),
+                in: RoundedRectangle(cornerRadius: 12)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(
+                        isSelected
+                            ? Color.purple.opacity(0.8)
+                            : Color.white.opacity(0.06),
+                        lineWidth: 1
+                    )
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isCapturing)
+    }
+
+    private var footer: some View {
+        VStack(spacing: 12) {
             if isCapturing {
                 ProgressView()
                     .controlSize(.small)
@@ -88,35 +194,76 @@ struct WindowPickerView: View {
 
                 Spacer()
 
-                Button("Refresh") {
+                Button(config.refreshButton) {
                     Task {
                         await loadWindows()
                     }
                 }
                 .disabled(isLoading || isCapturing)
+
+                Button(config.captureButton) {
+                    guard let selectedWindow else { return }
+                    capture(selectedWindow)
+                }
+                .disabled(selectedWindow == nil || isCapturing)
+                .keyboardShortcut(.defaultAction)
             }
+
+            Text(config.selectionHint)
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
         }
-        .padding(20)
-        .frame(width: 480, height: 480)
-        .task {
-            await loadWindows()
-        }
-        
     }
 
     @MainActor
     private func loadWindows() async {
         isLoading = true
         errorMessage = nil
+        windows = []
+        thumbnails = [:]
+        selectedWindowID = nil
 
         do {
             windows = try await ScreenshotService.availableWindows()
+
+            selectedWindowID = windows.first?.id
+
+            for option in windows {
+                guard !Task.isCancelled else { return }
+
+                do {
+                    let image =
+                        try await ScreenshotService
+                        .captureWindowThumbnail(option)
+
+                    thumbnails[option.id] = image
+                } catch {
+                    print(
+                        "Ollo (WindowPickerView.swift): Thumbnail failed for \(option.title): \(error)"
+                    )
+                }
+            }
         } catch {
-            windows = []
             errorMessage = error.localizedDescription
         }
 
         isLoading = false
+    }
+
+    private func moveSelection(_ offset: Int) {
+        guard !windows.isEmpty, !isCapturing else { return }
+
+        let currentIndex =
+            windows.firstIndex {
+                $0.id == selectedWindowID
+            } ?? 0
+
+        let nextIndex = min(
+            max(currentIndex + offset, 0),
+            windows.count - 1
+        )
+
+        selectedWindowID = windows[nextIndex].id
     }
 
     @MainActor

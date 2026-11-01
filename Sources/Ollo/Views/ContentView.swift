@@ -66,6 +66,8 @@ struct ContentView: View {
 
             if showingLibrary {
                 libraryView
+            } else if showingWindowPicker {
+                windowPickerView
             } else {
                 launcherView
             }
@@ -78,17 +80,36 @@ struct ContentView: View {
         .foregroundStyle(.white)
         .preferredColorScheme(.dark)
         .onMoveCommand(perform: moveSelection)
-        .onReceive(NotificationCenter.default.publisher(for: .olloNavigateSelection)) {
-            notification in
-            guard let direction = notification.object as? String else { return }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .olloNavigateSelection)
+        ) { notification in
+            guard let direction = notification.object as? String else {
+                return
+            }
+            print(
+                "Ollo (ContentView.swift): notifcation for olloNavigateSelection direction:\(direction)"
+            )
+            if direction == AppConfig.shared.controls.directionBack {
+                goBackIfRequired()
+                return
+            }
+
+            // Subviews handle their own arrow-key navigation.
+            guard !showingWindowPicker, !showingLibrary else {
+                return
+            }
 
             switch direction {
-            case AppConfig.shared.controls.directionLeft: moveSelection(.left)
-            case AppConfig.shared.controls.directionRight: moveSelection(.right)
-            case AppConfig.shared.controls.directionUp: moveSelection(.up)
-            case AppConfig.shared.controls.directionDown: moveSelection(.down)
-            case AppConfig.shared.controls.directionBack: goBackIfRequired()
-            default: break
+            case AppConfig.shared.controls.directionLeft:
+                moveSelection(.left)
+            case AppConfig.shared.controls.directionRight:
+                moveSelection(.right)
+            case AppConfig.shared.controls.directionUp:
+                moveSelection(.up)
+            case AppConfig.shared.controls.directionDown:
+                moveSelection(.down)
+            default:
+                break
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .olloConfirmSelection)) { _ in
@@ -115,8 +136,34 @@ struct ContentView: View {
                 isError: false
             )
         }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .olloEscapePressed)
+        ) { _ in
+            print(
+                "Ollo (ContentView.swift): notifcation for olloEscapePressed")
+            if showingWindowPicker || showingLibrary {
+                goBackIfRequired()
+            } else {
+                NotificationCenter.default.post(
+                    name: .olloDismissRequested,
+                    object: nil
+                )
+            }
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .olloNavigateSelection)
+        ) { notification in
+            print(
+                "Ollo (ContentView.swift): notifcation for olloNavigateSelection")
+            guard
+                let direction = notification.object as? String,
+                direction == AppConfig.shared.controls.directionBack
+            else {
+                return
+            }
+        }
         .onExitCommand {
-            print("Ollo: Exiting app via escape key.")
+            print("Ollo (ContentView.swift): Exiting app via escape key.")
             NSApp.hide(nil)
         }
         .onChange(of: searchQuery) { _, _ in
@@ -137,27 +184,7 @@ struct ContentView: View {
             perform(selectedAction)
             return .handled
         }
-        .sheet(isPresented: $showingWindowPicker) {
-            WindowPickerView(
-                onCaptured: { savedURL in
-                    showingWindowPicker = false
-                    handleCapturedScreenshot(at: savedURL)
-                },
-                onCancel: {
-                    showingWindowPicker = false
-                },
-                onError: { message in
-                    showingWindowPicker = false
-
-                    showToast(
-                        title: AppConfig.shared.capture.failureTitle,
-                        message: message,
-                        screenshotURL: nil,
-                        isError: true
-                    )
-                }
-            )
-        }.overlay(alignment: .top) {
+        .overlay(alignment: .top) {
             if let toast {
                 ScreenshotToastView(
                     title: toast.title,
@@ -374,6 +401,30 @@ struct ContentView: View {
             .transition(.opacity.combined(with: .move(edge: .trailing)))
     }
 
+    private var windowPickerView: some View {
+        WindowPickerView(
+            onCaptured: { savedURL in
+                showingWindowPicker = false
+                handleCapturedScreenshot(at: savedURL)
+            },
+            onCancel: {
+                showingWindowPicker = false
+            },
+            onError: { message in
+                showingWindowPicker = false
+
+                showToast(
+                    title: AppConfig.shared.capture.failureTitle,
+                    message: message,
+                    screenshotURL: nil,
+                    isError: true
+                )
+            }
+
+        )
+        .transition(.opacity.combined(with: .move(edge: .trailing)))
+    }
+
     private var footer: some View {
         HStack(spacing: 10) {
             Circle()
@@ -483,24 +534,31 @@ struct ContentView: View {
 
     private func goBackIfRequired() {
         print(
-            "Ollo: going back. showWindowPicker: \(showingWindowPicker), showingLibrary: \(showingLibrary)"
+            "Ollo (ContentView.swift): goBackIfRequired called with showingWindowPicker:\(showingWindowPicker) showingLibrary:\(showingLibrary)"
         )
         if showingWindowPicker {
-            showingWindowPicker = false
-            return
-        }
-        if showingLibrary {
             withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
-                showingLibrary.toggle()
-                searchQuery = ""
+                showingWindowPicker = false
             }
             return
         }
-        searchQuery = String(searchQuery.dropLast())
+
+        if showingLibrary {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                showingLibrary = false
+                searchQuery = ""
+            }
+        }
+
+        if !showingLibrary && !showingWindowPicker && searchQuery.count > 0 {
+            searchQuery = String(searchQuery.dropLast())
+        } else if searchQuery.count == 0 {
+            // maybe close ollo at this point?
+        }
     }
 
     private func perform(_ action: CaptureAction) {
-        print("Ollo: performing action \(action) \(action)")
+        print("Ollo (ContentView.swift): performing action \(action) \(action)")
         selectedAction = action
 
         switch action {
@@ -535,6 +593,9 @@ struct ContentView: View {
     }
 
     private func handleCapturedScreenshot(at url: URL) {
+        print(
+            "Ollo (ContentView.swift): handleCapturedScreenshot with copyModeEnabled:\(copyModeEnabled)"
+        )
         guard copyModeEnabled else {
             showToast(
                 title: AppConfig.shared.capture.successTitle,

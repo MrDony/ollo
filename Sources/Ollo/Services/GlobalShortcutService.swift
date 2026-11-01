@@ -1,3 +1,5 @@
+// Sources/Ollo/Services/GlobalShortcutService.swift
+
 import AppKit
 import Carbon.HIToolbox
 
@@ -15,10 +17,10 @@ final class GlobalShortcutService {
         action: @escaping () -> Void
     ) -> UInt32? {
         guard let keyCode = Self.keyCode(for: key) else {
-            print("Ollo: Unsupported shortcut key: \(key)")
+            print("Ollo (GlobalShortcutService.swift): Unsupported shortcut key: \(key)")
             return nil
         }
-        print("Ollo: Registering global shortcut \(modifiers) + \(key) with keyCode \(keyCode)")
+        print("Ollo (GlobalShortcutService.swift): Registering global shortcut \(modifiers) + \(key) with keyCode \(keyCode)")
         installEventHandlerIfNeeded()
 
         let hotKeyID = EventHotKeyID(
@@ -38,16 +40,16 @@ final class GlobalShortcutService {
             &hotKeyRef
         )
 
-        print("Ollo: Registering global shortcut \(modifiers) + \(key) with ID \(hotKeyID.id)")
+        print("Ollo (GlobalShortcutService.swift): Registering global shortcut \(modifiers) + \(key) with ID \(hotKeyID.id)")
         guard status == noErr, let hotKeyRef else {
-            print("Ollo: Could not register global shortcut (\(status)).")
+            print("Ollo (GlobalShortcutService.swift): Could not register global shortcut (\(status)).")
             return nil
         }
 
         hotKeysByID[hotKeyID.id] = hotKeyRef
         callbacks[hotKeyID.id] = action
 
-        print("Ollo: Registered global shortcut \(modifiers) + \(key) with ID \(hotKeyID.id)")
+        print("Ollo (GlobalShortcutService.swift): Registered global shortcut \(modifiers) + \(key) with ID \(hotKeyID.id)")
         return hotKeyID.id
     }
 
@@ -99,7 +101,7 @@ final class GlobalShortcutService {
                 guard result == noErr else { return result }
 
                 Task { @MainActor in
-                    print("Ollo: Hotkey event received for ID \(hotKeyID.id)")
+                    print("Ollo (GlobalShortcutService.swift): Hotkey event received for ID \(hotKeyID.id)")
                     service.callbacks[hotKeyID.id]?()
                 }
 
@@ -112,7 +114,7 @@ final class GlobalShortcutService {
         )
 
         if status != noErr {
-            print("Ollo: Could not install shortcut event handler (\(status)).")
+            print("Ollo (GlobalShortcutService.swift): Could not install shortcut event handler (\(status)).")
         }
     }
 

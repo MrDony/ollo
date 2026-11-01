@@ -44,7 +44,7 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
     private var isShowingOllo = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        print("Ollo: applicationDidFinishLaunching called")
+        print("Ollo (OlloApp.swift): applicationDidFinishLaunching called")
 
         NSApp.setActivationPolicy(.accessory)
         createOlloPanel()
@@ -68,7 +68,17 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
             )
         }
 
-        print("Ollo: App launched; panel created and hidden.")
+        NotificationCenter.default.addObserver(
+            forName: .olloDismissRequested,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.dismissOllo()
+            }
+        }
+
+        print("Ollo (OlloApp.swift): App launched; panel created and hidden.")
     }
 
     private func createOlloPanel() {
@@ -118,7 +128,7 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
 
         olloPanel = panel
 
-        print("Ollo: Fixed-size, centered NSPanel created.")
+        print("Ollo (OlloApp.swift): Fixed-size, centered NSPanel created.")
 
     }
 
@@ -131,7 +141,8 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
             let isOlloKeyWindow = NSApp.keyWindow?.title == "Ollo"
 
             print(
-                "Ollo: key=\(event.keyCode), " + "isOlloKeyWindow=\(isOlloKeyWindow)"
+                "Ollo (OlloApp.swift): key=\(event.keyCode), "
+                    + "isOlloKeyWindow=\(isOlloKeyWindow)"
             )
 
             guard isOlloKeyWindow else {
@@ -170,15 +181,15 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
 
     private func toggleOllo() {
         guard let panel = olloPanel else {
-            print("Ollo: Panel not found")
+            print("Ollo (OlloApp.swift): Panel not found")
             return
         }
 
         if isShowingOllo {
-            print("Ollo: Hiding launcher")
+            print("Ollo (OlloApp.swift): Hiding launcher")
             dismissOllo()
         } else {
-            print("Ollo: Showing launcher")
+            print("Ollo (OlloApp.swift): Showing launcher")
             showOllo(panel)
         }
     }
@@ -209,14 +220,14 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
         installNavigationKeyMonitor()
         installOutsideClickMonitor()
 
-        print("Ollo: Panel shown; registering temporary shortcuts.")
+        print("Ollo (OlloApp.swift): Panel shown; registering temporary shortcuts.")
 
         if escapeHotKeyID == nil {
             escapeHotKeyID = shortcutService.register(
                 key: "escape",
                 modifiers: []
-            ) { [weak self] in
-                self?.dismissOllo()
+            ) {
+                NotificationCenter.default.post(name: .olloEscapePressed, object: nil)
             }
         }
 
@@ -234,7 +245,7 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
-        print("Ollo: Show complete.")
+        print("Ollo (OlloApp.swift): Show complete.")
     }
 
     func dismissOllo() {
@@ -255,7 +266,7 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
 
         olloPanel?.orderOut(nil)
 
-        print("Ollo: Panel hidden; temporary shortcuts unregistered.")
+        print("Ollo (OlloApp.swift): Panel hidden; temporary shortcuts unregistered.")
     }
 
     private func installOutsideClickMonitor() {
@@ -308,4 +319,10 @@ extension Notification.Name {
 
     static let olloToggleCopyMode =
         Notification.Name("ollo.toggleCopyMode")
+
+    static let olloEscapePressed =
+        Notification.Name("olloEscapePressed")
+
+    static let olloDismissRequested =
+        Notification.Name("olloDismissRequested")
 }

@@ -106,6 +106,36 @@ enum ScreenshotService {
     }
 
     @MainActor
+    static func captureWindowThumbnail(
+        _ option: WindowCaptureOption
+    ) async throws -> CGImage {
+        let window = option.window
+
+        let filter = SCContentFilter(
+            desktopIndependentWindow: window
+        )
+
+        let configuration = SCStreamConfiguration()
+
+        // Keep the thumbnail lightweight while preserving its aspect ratio.
+        let maximumDimension = 480.0
+        let scale = min(
+            maximumDimension / window.frame.width,
+            maximumDimension / window.frame.height,
+            1.0
+        )
+
+        configuration.width = max(1, Int(window.frame.width * scale))
+        configuration.height = max(1, Int(window.frame.height * scale))
+        configuration.showsCursor = false
+
+        return try await SCScreenshotManager.captureImage(
+            contentFilter: filter,
+            configuration: configuration
+        )
+    }
+
+    @MainActor
     static func captureWindow(_ option: WindowCaptureOption) async throws -> URL {
         let window = option.window
 

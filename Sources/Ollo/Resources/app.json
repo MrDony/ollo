@@ -40,7 +40,10 @@
         "captureButton": "Capture Window",
         "cancelButton": "Cancel",
         "applicationFallback": "Unknown Application",
-        "untitledWindow": "Untitled Window"
+        "untitledWindow": "Untitled Window",
+        "refreshButton": "Refresh",
+        "thumbnailLoadingMessage": "Loading previews...",
+        "selectionHint": "Use ↑ ↓ to select, Return to capture"
     },
     "library": {
         "title": "Screenshot Library",
