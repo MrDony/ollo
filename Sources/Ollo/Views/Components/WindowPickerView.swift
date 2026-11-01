@@ -23,8 +23,10 @@ struct WindowPickerView: View {
     }
 
     var body: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 10) {
             header
+
+            Divider()
 
             Group {
                 if isLoading {
@@ -49,7 +51,6 @@ struct WindowPickerView: View {
 
             footer
         }
-        .padding(24)
         .task {
             await loadWindows()
         }
@@ -78,11 +79,11 @@ struct WindowPickerView: View {
                 break
             }
         }
-        
+
     }
 
     private var header: some View {
-        VStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 2) {
             Text(config.title)
                 .font(.title2.bold())
 
@@ -90,7 +91,7 @@ struct WindowPickerView: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var windowList: some View {
@@ -104,6 +105,7 @@ struct WindowPickerView: View {
                 }
                 .padding(.vertical, 4)
             }
+            .scrollIndicators(ScrollIndicatorVisibility.hidden)
             .onChange(of: selectedWindowID) { _, newValue in
                 guard let newValue else { return }
 
@@ -155,14 +157,15 @@ struct WindowPickerView: View {
 
                 if isSelected {
                     Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(.purple)
+                        .foregroundStyle(Color(red: 0.27, green: 0.26, blue: 0.37))
                 }
             }
-            .padding(10)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 isSelected
-                    ? Color.purple.opacity(0.18)
+                    ? Color(red: 0.17, green: 0.16, blue: 0.27)
                     : Color.white.opacity(0.035),
                 in: RoundedRectangle(cornerRadius: 12)
             )
@@ -170,8 +173,12 @@ struct WindowPickerView: View {
                 RoundedRectangle(cornerRadius: 12)
                     .stroke(
                         isSelected
-                            ? Color.purple.opacity(0.8)
-                            : Color.white.opacity(0.06),
+                            ? Color(
+                                red: 0.52,
+                                green: 0.47,
+                                blue: 0.95
+                            ).opacity(0.9)
+                            : Color.white.opacity(0.07),
                         lineWidth: 1
                     )
             }

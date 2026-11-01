@@ -40,7 +40,7 @@ struct ScreenshotLibraryView: View {
                 }
             }
         }
-        .frame(minWidth: CGFloat(AppConfig.shared.window.minWidth))
+        .frame(maxWidth: CGFloat(AppConfig.shared.window.minWidth))
         .task {
             reloadScreenshots()
         }
