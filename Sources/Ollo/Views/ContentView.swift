@@ -483,6 +483,7 @@ struct ContentView: View {
 
             Text("OLLO PROTOTYPE")
                 .tracking(1.2)
+                .padding(.vertical, 9)
 
             Spacer()
 
@@ -537,7 +538,6 @@ struct ContentView: View {
                 Text("↑ ↓ Navigate")
                 Text("↵ Select")
                 Text("esc Close")
-            } else {
             }
         }
         .font(.system(size: 10, weight: .medium))
