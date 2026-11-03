@@ -5,9 +5,32 @@ struct ScreenshotLibraryView: View {
     @State private var screenshots: [ScreenshotRecord] = []
     @State private var selectedScreenshot: ScreenshotRecord?
     @State private var loadError: String?
+    @FocusState private var isSearchFocused: Bool
+    @State private var searchQuery = ""
 
     private var config: LibrarySettings {
         AppConfig.shared.library
+    }
+
+    private var groupedScreenshots: [(date: Date, screenshots: [ScreenshotRecord])] {
+        let calendar = Calendar.current
+
+        let groups = Dictionary(grouping: filteredScreenshots) {
+            calendar.startOfDay(for: $0.date)
+        }
+
+        return
+            groups
+            .map { (date: $0.key, screenshots: $0.value) }
+            .sorted { $0.date > $1.date }
+    }
+
+    private var filteredScreenshots: [ScreenshotRecord] {
+        guard !searchQuery.isEmpty else { return screenshots }
+
+        return screenshots.filter {
+            $0.fileName.localizedCaseInsensitiveContains(searchQuery)
+        }
     }
 
     var body: some View {
@@ -30,15 +53,55 @@ struct ScreenshotLibraryView: View {
                 )
             } else {
                 HStack(spacing: 0) {
-                    thumbnailGrid
-                        .frame(minWidth: 300, idealWidth: 360)
+                    screenshotList
+                        .frame(width: 260)
 
                     Divider()
 
                     previewPanel
-                        .frame(minWidth: 300, maxWidth: .infinity)
+                        .frame(maxWidth: .infinity)
                 }
             }
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .olloCopySelectedScreenshot)
+        ) { _ in
+            guard let selectedScreenshot else { return }
+            print(
+                "Ollo (ScreenshotLibraryView.swift): Copying selected screenshot: \(selectedScreenshot.fileName)"
+            )
+            copyImage(at: selectedScreenshot.url)
+        }.onReceive(
+            NotificationCenter.default.publisher(
+                for: .olloOpenSelectedScreenshot
+            )
+        ) { _ in
+            guard let selectedScreenshot else { return }
+
+            NSWorkspace.shared.activateFileViewerSelecting([
+                selectedScreenshot.url
+            ])
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .olloNavigateSelection)
+        ) { notification in
+            guard let direction = notification.object as? String else { return }
+
+            switch direction {
+            case AppConfig.shared.controls.directionDown:
+                moveSelection(1)
+
+            case AppConfig.shared.controls.directionUp:
+                moveSelection(-1)
+
+            default:
+                break
+            }
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .olloFocusLibrarySearch)
+        ) { _ in
+            isSearchFocused = true
         }
         .frame(maxWidth: CGFloat(AppConfig.shared.window.minWidth))
         .task {
@@ -46,74 +109,99 @@ struct ScreenshotLibraryView: View {
         }
     }
 
+    // MARK: - Header
+
     private var header: some View {
         HStack {
-            Text(config.title)
-                .font(.title2.bold())
+            VStack(alignment: .leading, spacing: 3) {
+                Text(config.title)
+                    .font(.title2.bold())
+
+                Text("\(screenshots.count) screenshots")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
 
             Spacer()
 
-            Button(config.refreshButton) {
-                reloadScreenshots()
-            }
+            TextField("⌘ F", text: $searchQuery)
+                .textFieldStyle(.plain)
+                .focused($isSearchFocused)
+                .padding(8)
+                .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+                .frame(width: 180)
+
         }
         .padding()
     }
 
-    private var thumbnailGrid: some View {
-        ScrollView {
-            LazyVGrid(
-                columns: [
-                    GridItem(.adaptive(minimum: 120), spacing: 12)
-                ],
-                spacing: 12
-            ) {
-                ForEach(screenshots) { screenshot in
-                    Button {
-                        selectedScreenshot = screenshot
-                    } label: {
-                        VStack(alignment: .leading, spacing: 6) {
-                            if let image = NSImage(
-                                contentsOf: screenshot.url
-                            ) {
-                                Image(nsImage: image)
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(height: 90)
-                                    .frame(
-                                        maxWidth: .infinity,
-                                        maxHeight: 100
-                                    )
-                                    .background(.quaternary)
-                                    .clipShape(
-                                        RoundedRectangle(cornerRadius: 8)
-                                    )
-                            }
+    // MARK: - Screenshot List
 
-                            Text(screenshot.fileName)
-                                .font(.caption)
-                                .lineLimit(2)
-                                .multilineTextAlignment(.leading)
+    private var screenshotList: some View {
+        ScrollViewReader { proxy in
+            List(selection: selectedScreenshotID) {
+                ForEach(groupedScreenshots, id: \.date) { group in
+                    Section {
+                        ForEach(group.screenshots) { screenshot in
+                            screenshotRow(screenshot)
+                                .tag(screenshot.id)
+                                .id(screenshot.id)
                         }
-                        .padding(6)
-                        .background {
-                            RoundedRectangle(cornerRadius: 10)
-                                .fill(
-                                    selectedScreenshot?.id == screenshot.id
-                                        ? Color.accentColor.opacity(0.16)
-                                        : Color.clear
-                                )
-                        }
+                    } header: {
+                        Text(groupTitle(for: group.date))
+                            .font(.caption.weight(.semibold))
                     }
-                    .buttonStyle(.plain)
                 }
             }
-            .padding()
+            // need to change the background colour of the list to match the rest of the app
+            .scrollContentBackground(.hidden)
+            .scrollIndicators(.hidden)
+            .listStyle(.sidebar)
+            .onChange(of: selectedScreenshot?.id) { _, newID in
+                guard let newID else { return }
+                proxy.scrollTo(newID, anchor: .center)
+            }
         }
     }
 
+    private func screenshotRow(
+        _ screenshot: ScreenshotRecord
+    ) -> some View {
+        HStack(spacing: 10) {
+            Group {
+                if let image = NSImage(contentsOf: screenshot.url) {
+                    Image(nsImage: image)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    Image(systemName: "photo")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 64, height: 48)
+            .clipped()
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(screenshot.fileName)
+                    .font(.system(size: 11, weight: .medium))
+                    .lineLimit(2)
+
+                Text(screenshot.date.formatted(date: .omitted, time: .shortened))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 3)
+        .contentShape(Rectangle())
+    }
+
+    // MARK: - Preview
+
     private var previewPanel: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 8) {
             if let selectedScreenshot,
                 let image = NSImage(contentsOf: selectedScreenshot.url)
             {
@@ -121,45 +209,45 @@ struct ScreenshotLibraryView: View {
                     .resizable()
                     .scaledToFit()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(.black.opacity(0.15))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
 
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(selectedScreenshot.fileName)
-                        .font(.headline)
-                        .lineLimit(2)
-
-                    Text(
-                        "\(config.dateLabel): "
-                            + selectedScreenshot.date.formatted(
-                                date: .abbreviated,
-                                time: .shortened
-                            )
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                    Text(
-                        "\(config.fileSizeLabel): "
-                            + ByteCountFormatter.string(
-                                fromByteCount: Int64(
-                                    selectedScreenshot.fileSize
-                                ),
-                                countStyle: .file
-                            )
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                screenshotDetails(selectedScreenshot)
 
                 HStack {
-                    Button(config.copyButton) {
-                        copyImage(at: selectedScreenshot.url)
-                    }
+                    Spacer()
 
-                    Button(config.revealButton) {
+                    Button {
+                        copyImage(at: selectedScreenshot.url)
+                    } label: {
+                        Text("⌘C Copy")  // also make this a button
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Button {
                         NSWorkspace.shared.activateFileViewerSelecting([
                             selectedScreenshot.url
                         ])
+                    } label: {
+                        Text("⌘O Open in Finder")  // also make this a button
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Button {
+                        NSWorkspace.shared.activateFileViewerSelecting([
+                            selectedScreenshot.url
+                        ])
+                    } label: {
+                        Text("⌘E Edit")
+                            // need to add a feature later on such that this opens a bigger window in which user
+                            // can open a window with the actual screenshot in full screen and user can add
+                            // 1. boxes with colours
+                            // 2. arrows to point at things
+                            // 3. text
+                            // 4. crop the screenshot
+                            // to sort of give a quick means to edit the screenshot in place
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
             } else {
@@ -169,7 +257,58 @@ struct ScreenshotLibraryView: View {
                 )
             }
         }
-        .padding()
+        .padding(10)
+        .animation(.easeInOut(duration: 0.15), value: selectedScreenshot?.id)
+    }
+
+    private func screenshotDetails(
+        _ screenshot: ScreenshotRecord
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(screenshot.fileName)
+                .font(.headline)
+                .lineLimit(1)
+
+            Text(
+                "\(config.dateLabel): "
+                    + screenshot.date.formatted(
+                        date: .abbreviated,
+                        time: .shortened
+                    )
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+
+            Text(
+                "\(config.fileSizeLabel): "
+                    + ByteCountFormatter.string(
+                        fromByteCount: Int64(screenshot.fileSize),
+                        countStyle: .file
+                    )
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: - Helpers
+
+    private func groupTitle(for date: Date) -> String {
+        let calendar = Calendar.current
+
+        if calendar.isDateInToday(date) {
+            return "Today"
+        }
+
+        if calendar.isDateInYesterday(date) {
+            return "Yesterday"
+        }
+
+        return date.formatted(
+            date: .abbreviated,
+            time: .omitted
+        )
     }
 
     private func reloadScreenshots() {
@@ -178,9 +317,15 @@ struct ScreenshotLibraryView: View {
             loadError = nil
 
             if let selectedScreenshot,
-                !screenshots.contains(where: { $0.id == selectedScreenshot.id })
+                !screenshots.contains(where: {
+                    $0.id == selectedScreenshot.id
+                })
             {
                 self.selectedScreenshot = nil
+            }
+
+            if self.selectedScreenshot == nil {
+                self.selectedScreenshot = screenshots.first
             }
         } catch {
             screenshots = []
@@ -197,5 +342,35 @@ struct ScreenshotLibraryView: View {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.writeObjects([image])
+        // create toast to notify user that image has been copied
+
+    }
+
+    private func moveSelection(_ offset: Int) {
+        guard !screenshots.isEmpty else { return }
+        print("Ollo (ScreenshotLibraryView.swift): moveSelection with offset: \(offset)")
+
+        let currentIndex =
+            screenshots.firstIndex {
+                $0.id == selectedScreenshotID.wrappedValue
+            } ?? 0
+
+        let nextIndex = min(
+            max(currentIndex + offset, 0),
+            screenshots.count - 1
+        )
+
+        selectedScreenshotID.wrappedValue = screenshots[nextIndex].id
+    }
+
+    private var selectedScreenshotID: Binding<String?> {
+        Binding(
+            get: { selectedScreenshot?.id },
+            set: { newID in
+                selectedScreenshot = screenshots.first {
+                    $0.id == newID
+                }
+            }
+        )
     }
 }

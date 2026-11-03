@@ -164,8 +164,33 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
                 )
                 return nil
             case 51:
+                if let firstResponder = NSApp.keyWindow?.firstResponder,
+                    firstResponder is NSTextView || firstResponder is NSTextField
+                {
+                    return event
+                }
                 // backspace pressed. pull out of library view
                 direction = AppConfig.shared.controls.directionBack
+
+            case 31 where event.modifierFlags.contains(.command):
+                NotificationCenter.default.post(
+                    name: .olloOpenSelectedScreenshot,
+                    object: nil
+                )
+                return nil
+            case 15 where event.modifierFlags.contains(.command):
+                NotificationCenter.default.post(
+                    name: .olloOpenScreenshotsLibrary,
+                    object: nil
+                )
+                return nil
+            case 3 where event.modifierFlags.contains(.command):
+                NotificationCenter.default.post(
+                    name: .olloFocusLibrarySearch,
+                    object: nil
+                )
+                return nil
+
             default:
                 return event
             }
@@ -239,7 +264,7 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
                 modifiers: copyMode.shortcutModifiers
             ) {
                 NotificationCenter.default.post(
-                    name: .olloToggleCopyMode,
+                    name: .olloCommandCPressed,
                     object: nil
                 )
             }
@@ -317,8 +342,20 @@ extension Notification.Name {
     static let olloConfirmSelection =
         Notification.Name("ollo.confirmSelection")
 
-    static let olloToggleCopyMode =
-        Notification.Name("ollo.toggleCopyMode")
+    static let olloCommandCPressed =
+        Notification.Name("ollo.commandCPressed")
+
+    static let olloCopySelectedScreenshot =
+        Notification.Name("ollo.copySelectedScreenshot")
+
+    static let olloOpenSelectedScreenshot =
+        Notification.Name("ollo.openSelectedScreenshot")
+
+    static let olloOpenScreenshotsLibrary =
+        Notification.Name("ollo.openScreenshotsLibrary")
+
+    static let olloFocusLibrarySearch =
+        Notification.Name("ollo.focusLibrarySearch")
 
     static let olloEscapePressed =
         Notification.Name("olloEscapePressed")

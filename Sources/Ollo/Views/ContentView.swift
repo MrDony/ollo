@@ -59,6 +59,7 @@ struct ContentView: View {
         }
     }
 
+    // MARK: - Body
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -133,7 +134,19 @@ struct ContentView: View {
 
             perform(selectedAction)
         }
-        .onReceive(NotificationCenter.default.publisher(for: .olloToggleCopyMode)) { _ in
+        .onReceive(
+            NotificationCenter.default.publisher(for: .olloCommandCPressed)
+        ) { _ in
+            if showingLibrary {
+                NotificationCenter.default.post(
+                    name: .olloCopySelectedScreenshot,
+                    object: nil
+                )
+                return
+            }
+
+            guard !showingWindowPicker else { return }
+
             copyModeEnabled.toggle()
 
             let settings = AppConfig.shared.copyMode
@@ -148,6 +161,16 @@ struct ContentView: View {
                 screenshotURL: nil,
                 isError: false
             )
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .olloOpenScreenshotsLibrary)
+        ) { notification in
+            print(
+                "Ollo (ContentView.swift): notifcation for olloOpenScreenshotsLibrary")
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                showingLibrary = true
+                searchQuery = ""
+            }
         }
         .onReceive(
             NotificationCenter.default.publisher(for: .olloEscapePressed)
@@ -228,7 +251,7 @@ struct ContentView: View {
         }
 
     }
-
+    // MARK: - Header
     private var header: some View {
         HStack(spacing: 12) {
             ZStack {
@@ -267,10 +290,19 @@ struct ContentView: View {
                     searchQuery = ""
                 }
             } label: {
-                Image(systemName: showingLibrary ? "arrow.left" : "clock.arrow.circlepath")
-                    .font(.system(size: 15, weight: .medium))
-                    .frame(width: 38, height: 38)
-                    .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+                HStack(spacing: 8) {  // Explicitly groups and spaces the elements
+                    Image(systemName: showingLibrary ? "arrow.left" : "clock.arrow.circlepath")
+                        .font(.system(size: 11, weight: .medium))
+
+                    if !showingLibrary {
+                        Text("⌘ R")
+                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    }
+                }
+                .foregroundStyle(.white.opacity(0.42))
+                .padding(.horizontal, 12)  // Adds breathing room inside the shared container
+                .frame(height: 38)  // Keeps a consistent touch target height
+                .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))  // Applies background to the entire HStack
             }
             .buttonStyle(.plain)
             .help(showingLibrary ? "Back to capture actions" : "Recent captures")
@@ -471,15 +503,12 @@ struct ContentView: View {
                     )
                 } label: {
                     HStack(spacing: 6) {
-                        Image(
-                            systemName: copyModeEnabled
-                                ? "doc.on.clipboard.fill"
-                                : "doc.on.clipboard"
-                        )
+                        Image(systemName: "doc.on.clipboard")
 
-                        Text(copyModeEnabled ? "Copy Mode On" : "Copy Mode Off")
+                        Text(copyModeEnabled ? "Copy Mode On " : "Copy Mode Off")
+                            .font(.system(size: 11, design: .monospaced))
 
-                        Text("⌘C")
+                        Text("⌘ C")
                             .font(.system(size: 9, design: .monospaced))
                             .padding(.horizontal, 5)
                             .padding(.vertical, 3)
@@ -509,8 +538,6 @@ struct ContentView: View {
                 Text("↵ Select")
                 Text("esc Close")
             } else {
-                Text("⌘ V  Copy image")
-                    .padding(.vertical, 9)
             }
         }
         .font(.system(size: 10, weight: .medium))
