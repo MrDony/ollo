@@ -344,6 +344,11 @@ struct ScreenshotLibraryView: View {
         pasteboard.writeObjects([image])
         // create toast to notify user that image has been copied
 
+        NotificationCenter.default.post(
+            name: .olloScreenshotCopied,
+            object: url.lastPathComponent
+        )
+
     }
 
     private func moveSelection(_ offset: Int) {

@@ -198,6 +198,10 @@ struct ContentView: View {
                 return
             }
         }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .olloScreenshotCopied),
+            perform: handleScreenshotCopied
+        )
         .onExitCommand {
             print("Ollo (ContentView.swift): Exiting app via escape key.")
             NSApp.hide(nil)
@@ -637,6 +641,23 @@ struct ContentView: View {
                 isError: true
             )
         }
+    }
+    // MARK: - local helpers
+
+    private func handleScreenshotCopied(_ notification: Notification) {
+        guard let fileName = notification.object as? String else {
+            return
+        }
+
+        let title = "Copied Screenshot"
+        let message = "\(fileName)"
+
+        showToast(
+            title: title,
+            message: message,
+            screenshotURL: nil,
+            isError: false
+        )
     }
 
     private func handleCapturedScreenshot(at url: URL) {
