@@ -3,6 +3,7 @@ import AppKit
 import SwiftUI
 
 public struct ToastPayload {
+    let id = UUID()
     public let title: String
     public let message: String
     public let thumbnailUrl: URL?

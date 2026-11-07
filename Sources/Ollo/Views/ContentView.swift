@@ -10,18 +10,10 @@ private struct DemoCapture: Identifiable {
     let symbol: String
 }
 
-private struct ScreenshotToast: Identifiable {
-    let id = UUID()
-    let title: String
-    let message: String
-    let thumbnailUrl: URL?
-    let type: String
-}
-
 struct ContentView: View {
     @State private var searchQuery = ""
     @State private var showingLibrary = false
-    @State private var toast: ScreenshotToast?
+    @State private var toast: ToastPayload?
     @State private var selectedAction: CaptureAction = .window
     @State private var showingWindowPicker = false
     @State private var copyModeEnabled = false
@@ -690,7 +682,7 @@ struct ContentView: View {
             return
         }
         withAnimation {
-            toast = ScreenshotToast(
+            toast = ToastPayload(
                 title: payload.title,
                 message: payload.message,
                 thumbnailUrl: payload.thumbnailUrl,
