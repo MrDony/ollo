@@ -14,8 +14,8 @@ private struct ScreenshotToast: Identifiable {
     let id = UUID()
     let title: String
     let message: String
-    let screenshotURL: URL?
-    let isError: Bool
+    let thumbnailUrl: URL?
+    let type: String
 }
 
 struct ContentView: View {
@@ -150,16 +150,15 @@ struct ContentView: View {
             copyModeEnabled.toggle()
 
             let settings = AppConfig.shared.copyMode
-
-            showToast(
+            GeneralUtils.generateToast(
                 title: copyModeEnabled
                     ? settings.enabledLabel
                     : settings.disabledLabel,
                 message: copyModeEnabled
                     ? settings.enabledMessage
                     : settings.disabledMessage,
-                screenshotURL: nil,
-                isError: false
+                thumbnailUrl: nil,
+                type: GeneralUtils.INFO_TOAST_TYPE
             )
         }
         .onReceive(
@@ -199,8 +198,8 @@ struct ContentView: View {
             }
         }
         .onReceive(
-            NotificationCenter.default.publisher(for: .olloScreenshotCopied),
-            perform: handleScreenshotCopied
+            NotificationCenter.default.publisher(for: .olloToastMessage),
+            perform: handleToastMessage
         )
         .onExitCommand {
             print("Ollo (ContentView.swift): Exiting app via escape key.")
@@ -229,8 +228,8 @@ struct ContentView: View {
                 ScreenshotToastView(
                     title: toast.title,
                     message: toast.message,
-                    screenshotURL: toast.screenshotURL,
-                    isError: toast.isError
+                    thumbnailUrl: toast.thumbnailUrl,
+                    type: toast.type
                 )
                 .padding(.horizontal, 24)
                 .padding(.top, 4)
@@ -254,63 +253,6 @@ struct ContentView: View {
             }
         }
 
-    }
-    // MARK: - Header
-    private var header: some View {
-        HStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 14)
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                Color(red: 0.62, green: 0.57, blue: 1.0),
-                                Color(red: 0.37, green: 0.36, blue: 0.91),
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-
-                Image(systemName: "viewfinder")
-                    .font(.system(size: 23, weight: .semibold))
-                    .foregroundStyle(.white)
-            }
-            .frame(width: 48, height: 48)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text("ollo")
-                    .font(.system(size: 25, weight: .bold, design: .rounded))
-
-                Text(showingLibrary ? "Your capture library" : "Capture something worth keeping")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.white.opacity(0.52))
-            }
-
-            Spacer()
-
-            Button {
-                withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
-                    showingLibrary.toggle()
-                    searchQuery = ""
-                }
-            } label: {
-                HStack(spacing: 8) {  // Explicitly groups and spaces the elements
-                    Image(systemName: showingLibrary ? "arrow.left" : "clock.arrow.circlepath")
-                        .font(.system(size: 11, weight: .medium))
-
-                    if !showingLibrary {
-                        Text("⌘ R")
-                            .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    }
-                }
-                .foregroundStyle(.white.opacity(0.42))
-                .padding(.horizontal, 12)  // Adds breathing room inside the shared container
-                .frame(height: 38)  // Keeps a consistent touch target height
-                .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))  // Applies background to the entire HStack
-            }
-            .buttonStyle(.plain)
-            .help(showingLibrary ? "Back to capture actions" : "Recent captures")
-        }
     }
 
     private var launcherView: some View {
@@ -466,12 +408,11 @@ struct ContentView: View {
             },
             onError: { message in
                 showingWindowPicker = false
-
-                showToast(
+                GeneralUtils.generateToast(
                     title: AppConfig.shared.capture.failureTitle,
                     message: message,
-                    screenshotURL: nil,
-                    isError: true
+                    thumbnailUrl: nil,
+                    type: GeneralUtils.ERROR_TOAST_TYPE
                 )
             }
 
@@ -479,6 +420,65 @@ struct ContentView: View {
         .transition(.opacity.combined(with: .move(edge: .trailing)))
     }
 
+    // MARK: - Header
+    private var header: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 14)
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color(red: 0.62, green: 0.57, blue: 1.0),
+                                Color(red: 0.37, green: 0.36, blue: 0.91),
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+
+                Image(systemName: "viewfinder")
+                    .font(.system(size: 23, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+            .frame(width: 48, height: 48)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text("ollo")
+                    .font(.system(size: 25, weight: .bold, design: .rounded))
+
+                Text(showingLibrary ? "Your capture library" : "Capture something worth keeping")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.white.opacity(0.52))
+            }
+
+            Spacer()
+
+            Button {
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                    showingLibrary.toggle()
+                    searchQuery = ""
+                }
+            } label: {
+                HStack(spacing: 8) {  // Explicitly groups and spaces the elements
+                    Image(systemName: showingLibrary ? "arrow.left" : "clock.arrow.circlepath")
+                        .font(.system(size: 11, weight: .medium))
+
+                    if !showingLibrary {
+                        Text("⌘ R")
+                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    }
+                }
+                .foregroundStyle(.white.opacity(0.42))
+                .padding(.horizontal, 12)  // Adds breathing room inside the shared container
+                .frame(height: 38)  // Keeps a consistent touch target height
+                .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))  // Applies background to the entire HStack
+            }
+            .buttonStyle(.plain)
+            .help(showingLibrary ? "Back to capture actions" : "Recent captures")
+        }
+    }
+
+    // MARK: - Footer
     private var footer: some View {
         HStack(spacing: 10) {
             Circle()
@@ -496,15 +496,15 @@ struct ContentView: View {
                     copyModeEnabled.toggle()
 
                     let settings = AppConfig.shared.copyMode
-                    showToast(
+                    GeneralUtils.generateToast(
                         title: copyModeEnabled
                             ? settings.enabledLabel
                             : settings.disabledLabel,
                         message: copyModeEnabled
                             ? settings.enabledMessage
                             : settings.disabledMessage,
-                        screenshotURL: nil,
-                        isError: false
+                        thumbnailUrl: nil,
+                        type: GeneralUtils.INFO_TOAST_TYPE
                     )
                 } label: {
                     HStack(spacing: 6) {
@@ -547,6 +547,8 @@ struct ContentView: View {
         .font(.system(size: 10, weight: .medium))
         .foregroundStyle(.white.opacity(0.48))
     }
+
+    // MARK: - local helpers
 
     private func moveSelection(_ direction: MoveCommandDirection) {
         let actions = filteredActions
@@ -624,41 +626,26 @@ struct ContentView: View {
 
                     handleCapturedScreenshot(at: savedURL)
                 } catch {
-                    showToast(
+                    GeneralUtils.generateToast(
                         title: AppConfig.shared.capture.failureTitle,
                         message: error.localizedDescription,
-                        screenshotURL: nil,
-                        isError: true
+                        thumbnailUrl: nil,
+                        type: GeneralUtils.ERROR_TOAST_TYPE
                     )
                 }
             }
 
         case .otherScreen, .region:
-            showToast(
+            GeneralUtils.generateToast(
                 title: AppConfig.shared.capture.failureTitle,
                 message: "This capture mode has not been implemented yet.",
-                screenshotURL: nil,
-                isError: true
+                thumbnailUrl: nil,
+                type: GeneralUtils.ERROR_TOAST_TYPE
             )
         }
     }
-    // MARK: - local helpers
 
-    private func handleScreenshotCopied(_ notification: Notification) {
-        guard let fileName = notification.object as? String else {
-            return
-        }
 
-        let title = "Copied Screenshot"
-        let message = "\(fileName)"
-
-        showToast(
-            title: title,
-            message: message,
-            screenshotURL: nil,
-            isError: false
-        )
-    }
 
     private func handleCapturedScreenshot(at url: URL) {
         print(
@@ -668,11 +655,11 @@ struct ContentView: View {
             "Ollo (ContentView.swift): showingWindowPicker:\(showingWindowPicker) showingLibrary:\(showingLibrary)"
         )
         guard copyModeEnabled else {
-            showToast(
+            GeneralUtils.generateToast(
                 title: AppConfig.shared.capture.successTitle,
                 message: AppConfig.shared.capture.successMessage,
-                screenshotURL: url,
-                isError: false
+                thumbnailUrl: url,
+                type: GeneralUtils.SUCCESS_TOAST_TYPE
             )
             return
         }
@@ -680,34 +667,34 @@ struct ContentView: View {
         do {
             try ClipboardService.copyImage(at: url)
 
-            showToast(
+            GeneralUtils.generateToast(
                 title: AppConfig.shared.capture.successTitle,
                 message: AppConfig.shared.copyMode.copiedMessage,
-                screenshotURL: url,
-                isError: false
+                thumbnailUrl: url,
+                type: GeneralUtils.SUCCESS_TOAST_TYPE
             )
         } catch {
-            showToast(
+            GeneralUtils.generateToast(
                 title: AppConfig.shared.capture.successTitle,
                 message: AppConfig.shared.copyMode.copyFailureMessage,
-                screenshotURL: url,
-                isError: true
+                thumbnailUrl: url,
+                type: GeneralUtils.ERROR_TOAST_TYPE
             )
         }
     }
 
-    private func showToast(
-        title: String,
-        message: String,
-        screenshotURL: URL?,
-        isError: Bool
-    ) {
+    private func handleToastMessage(_ notification: Notification) {
+        guard let payload = notification.object as? ToastPayload else {
+            print("Ollo (ContentView.swift): error in casting toastData")
+            
+            return
+        }
         withAnimation {
             toast = ScreenshotToast(
-                title: title,
-                message: message,
-                screenshotURL: screenshotURL,
-                isError: isError
+                title: payload.title,
+                message: payload.message,
+                thumbnailUrl: payload.thumbnailUrl,
+                type: payload.type
             )
         }
     }

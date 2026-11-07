@@ -1,13 +1,13 @@
 // ollo/Sources/Ollo/Utils/GeneralUtils.swift
 
-import Foundation
 import AppKit
 import CoreGraphics
+import Foundation
 
 enum GeneralUtils {
     // Make the function static so you don't need to instantiate GeneralUtils()
     @MainActor
-    static func dumpWindowDiagnostics(_ stage: String = "MANUAL")  {
+    static func dumpWindowDiagnostics(_ stage: String = "MANUAL") {
         print("\n========== Ollo Diagnostics: \(stage) ==========")
 
         // Which application macOS considers frontmost
@@ -87,5 +87,27 @@ enum GeneralUtils {
         }
 
         print("========== End Diagnostics ==========\n")
+    }
+
+    // define usage consts
+    public static let ERROR_TOAST_TYPE = "error"
+    public static let INFO_TOAST_TYPE = "info"
+    public static let SUCCESS_TOAST_TYPE = "success"
+    static func generateToast(title: String, message: String, thumbnailUrl: URL? = nil, type: String) {
+        if type != ERROR_TOAST_TYPE && type != INFO_TOAST_TYPE && type != SUCCESS_TOAST_TYPE {
+            print("Ollo (GeneralUtils.swift): Invalid toast type: \(type). Defaulting to info.")
+        }
+        // Create the typed struct instance
+        let payload = ToastPayload(
+            title: title,
+            message: message,
+            thumbnailUrl: thumbnailUrl,
+            type: type
+        )
+
+        NotificationCenter.default.post(
+            name: .olloToastMessage,
+            object: payload  // Pass the struct directly as the object
+        )
     }
 }

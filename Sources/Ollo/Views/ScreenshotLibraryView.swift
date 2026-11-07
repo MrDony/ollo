@@ -342,11 +342,12 @@ struct ScreenshotLibraryView: View {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.writeObjects([image])
-        // create toast to notify user that image has been copied
-
-        NotificationCenter.default.post(
-            name: .olloScreenshotCopied,
-            object: url.lastPathComponent
+        // create toast using the function in GeneralUtils.swift
+        GeneralUtils.generateToast(
+            title: "Copied to clipboard",
+            message: url.lastPathComponent,
+            thumbnailUrl: url,
+            type: "success"
         )
 
     }

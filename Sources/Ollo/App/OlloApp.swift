@@ -366,6 +366,6 @@ extension Notification.Name {
     static let olloCaptureSelectedWindow =
         Notification.Name("ollo.captureSelectedWindow")
 
-    static let olloScreenshotCopied = 
-        Notification.Name("ollo.screenshotCopied")
+    static let olloToastMessage = 
+        Notification.Name("ollo.toastMessage")
 }
