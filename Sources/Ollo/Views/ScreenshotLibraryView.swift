@@ -347,20 +347,24 @@ struct ScreenshotLibraryView: View {
     }
 
     private func moveSelection(_ offset: Int) {
-        guard !screenshots.isEmpty else { return }
-        print("Ollo (ScreenshotLibraryView.swift): moveSelection with offset: \(offset)")
+        let visibleScreenshots = filteredScreenshots
+
+        guard !visibleScreenshots.isEmpty else {
+            selectedScreenshot = nil
+            return
+        }
 
         let currentIndex =
-            screenshots.firstIndex {
-                $0.id == selectedScreenshotID.wrappedValue
+            visibleScreenshots.firstIndex {
+                $0.id == selectedScreenshot?.id
             } ?? 0
 
         let nextIndex = min(
             max(currentIndex + offset, 0),
-            screenshots.count - 1
+            visibleScreenshots.count - 1
         )
 
-        selectedScreenshotID.wrappedValue = screenshots[nextIndex].id
+        selectedScreenshot = visibleScreenshots[nextIndex]
     }
 
     private var selectedScreenshotID: Binding<String?> {
