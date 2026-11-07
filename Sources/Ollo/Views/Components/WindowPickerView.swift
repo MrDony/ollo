@@ -203,27 +203,6 @@ struct WindowPickerView: View {
                     .controlSize(.small)
             }
 
-            HStack {
-                Button(config.cancelButton, action: onCancel)
-                    .keyboardShortcut(.cancelAction)
-
-                Spacer()
-
-                Button(config.refreshButton) {
-                    Task {
-                        await loadWindows()
-                    }
-                }
-                .disabled(isLoading || isCapturing)
-
-                Button(config.captureButton) {
-                    guard let selectedWindow else { return }
-                    capture(selectedWindow)
-                }
-                .disabled(selectedWindow == nil || isCapturing)
-                .keyboardShortcut(.defaultAction)
-            }
-
             Text(config.selectionHint)
                 .font(.system(size: 10))
                 .foregroundStyle(.secondary)
