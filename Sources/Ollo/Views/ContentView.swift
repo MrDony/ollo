@@ -577,7 +577,7 @@ struct ContentView: View {
                 }
             }
 
-        case .otherScreen:
+        case .otherDisplays:
             withAnimation(.spring(response: 0.35, dampingFraction: 0.84)) {
                 showingDisplayPicker = true
             }

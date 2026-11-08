@@ -4,7 +4,7 @@ import Foundation
 enum CaptureAction: String, CaseIterable, Identifiable {
     case window
     case currentScreen
-    case otherScreen
+    case otherDisplays
     case region
 
     var id: Self { self }
@@ -13,7 +13,7 @@ enum CaptureAction: String, CaseIterable, Identifiable {
         switch self {
         case .window: "Window"
         case .currentScreen: "This screen"
-        case .otherScreen: "Other screen"
+        case .otherDisplays: "Other displays"
         case .region: "Select region"
         }
     }
@@ -21,8 +21,8 @@ enum CaptureAction: String, CaseIterable, Identifiable {
     var subtitle: String {
         switch self {
         case .window: "Choose an open window"
-        case .currentScreen: "Capture this display"
-        case .otherScreen: "Choose another display"
+        case .currentScreen: "Capture this screen"
+        case .otherDisplays: "Choose from displays"
         case .region: "Drag to select an area"
         }
     }
@@ -31,7 +31,7 @@ enum CaptureAction: String, CaseIterable, Identifiable {
         switch self {
         case .window: "macwindow"
         case .currentScreen: "display"
-        case .otherScreen: "rectangle.on.rectangle"
+        case .otherDisplays: "rectangle.on.rectangle"
         case .region: "viewfinder"
         }
     }
@@ -40,7 +40,7 @@ enum CaptureAction: String, CaseIterable, Identifiable {
         switch self {
         case .window: "1"
         case .currentScreen: "2"
-        case .otherScreen: "3"
+        case .otherDisplays: "3"
         case .region: "4"
         }
     }
