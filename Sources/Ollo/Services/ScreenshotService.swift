@@ -1,3 +1,4 @@
+// /Sources/Ollo/Services/ScreenshotService.swift
 import AppKit
 import CoreGraphics
 import ImageIO
@@ -19,6 +20,43 @@ struct WindowCaptureOption: Identifiable {
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 
         return windowTitle.isEmpty ? "Untitled Window" : windowTitle
+    }
+}
+
+struct DisplayCaptureOption: Identifiable {
+    let display: SCDisplay
+
+    var id: CGDirectDisplayID {
+        display.displayID
+    }
+
+    var isMainDisplay: Bool {
+        display.displayID == CGMainDisplayID()
+    }
+
+    var isBuiltIn: Bool {
+        CGDisplayIsBuiltin(display.displayID) != 0
+    }
+
+    var isExternal: Bool {
+        !isBuiltIn
+    }
+
+    var name: String {
+        isBuiltIn ? "Built-in Display" : "External Display"
+    }
+
+    var resolution: String {
+        "\(display.width) × \(display.height)"
+    }
+
+    var detail: String {
+        [
+            isMainDisplay ? "Main display" : nil,
+            isBuiltIn ? "Internal" : "External monitor",
+        ]
+        .compactMap { $0 }
+        .joined(separator: " · ")
     }
 }
 
@@ -83,7 +121,7 @@ enum ScreenshotService {
                 // Excludes menu bar extras, Control Centre, and background apps.
                 return app.applicationName != "Control Centre"
                     && app.applicationName != "Dock"
-                    && app.applicationName != "Ollo" // itself
+                    && app.applicationName != "Ollo"  // itself
                     && app.applicationName != "WindowManager"
                     && app.applicationName != "loginwindow"
                     && app.applicationName != "Notification Centre"
@@ -104,7 +142,26 @@ enum ScreenshotService {
                 ) == .orderedAscending
             }
     }
+    @MainActor
+    static func captureWindow(_ option: WindowCaptureOption) async throws -> URL {
+        let window = option.window
 
+        let filter = SCContentFilter(
+            desktopIndependentWindow: window
+        )
+
+        let configuration = SCStreamConfiguration()
+        configuration.width = max(1, Int(window.frame.width))
+        configuration.height = max(1, Int(window.frame.height))
+        configuration.showsCursor = false
+
+        let image = try await SCScreenshotManager.captureImage(
+            contentFilter: filter,
+            configuration: configuration
+        )
+
+        return try save(image)
+    }
     @MainActor
     static func captureWindowThumbnail(
         _ option: WindowCaptureOption
@@ -135,17 +192,53 @@ enum ScreenshotService {
         )
     }
 
+
+    static func availableDisplays() async throws -> [DisplayCaptureOption] {
+        let content = try await SCShareableContent.excludingDesktopWindows(
+            false,
+            onScreenWindowsOnly: true
+        )
+
+        return content.displays
+            .map { DisplayCaptureOption(display: $0) }
+            .sorted {
+                if $0.isMainDisplay != $1.isMainDisplay {
+                    return $0.isMainDisplay
+                }
+
+                return $0.id < $1.id
+            }
+    }
     @MainActor
-    static func captureWindow(_ option: WindowCaptureOption) async throws -> URL {
-        let window = option.window
+    static func captureDisplay(_ option: DisplayCaptureOption) async throws -> URL {
+        let content = try await SCShareableContent.excludingDesktopWindows(
+            false,
+            onScreenWindowsOnly: true
+        )
+
+        let olloProcessID = ProcessInfo.processInfo.processIdentifier
+
+        let olloWindows = content.windows.filter {
+            $0.owningApplication?.processID == olloProcessID
+        }
+
+        // Resolve the display again in case the monitor configuration changed.
+        guard
+            let display = content.displays.first(where: {
+                $0.displayID == option.id
+            })
+        else {
+            throw CaptureError.noDisplay
+        }
 
         let filter = SCContentFilter(
-            desktopIndependentWindow: window
+            display: display,
+            excludingWindows: olloWindows
         )
 
         let configuration = SCStreamConfiguration()
-        configuration.width = max(1, Int(window.frame.width))
-        configuration.height = max(1, Int(window.frame.height))
+        configuration.width = display.width
+        configuration.height = display.height
         configuration.showsCursor = false
 
         let image = try await SCScreenshotManager.captureImage(
@@ -154,6 +247,52 @@ enum ScreenshotService {
         )
 
         return try save(image)
+    }
+    @MainActor
+    static func captureDisplayThumbnail(
+        _ option: DisplayCaptureOption
+    ) async throws -> CGImage {
+        let content = try await SCShareableContent.excludingDesktopWindows(
+            false,
+            onScreenWindowsOnly: true
+        )
+
+        let olloProcessID = ProcessInfo.processInfo.processIdentifier
+
+        let olloWindows = content.windows.filter {
+            $0.owningApplication?.processID == olloProcessID
+        }
+
+        guard
+            let display = content.displays.first(where: {
+                $0.displayID == option.id
+            })
+        else {
+            throw CaptureError.noDisplay
+        }
+
+        let filter = SCContentFilter(
+            display: display,
+            excludingWindows: olloWindows
+        )
+
+        let configuration = SCStreamConfiguration()
+
+        let maximumDimension = 480.0
+        let scale = min(
+            maximumDimension / Double(display.width),
+            maximumDimension / Double(display.height),
+            1.0
+        )
+
+        configuration.width = max(1, Int(Double(display.width) * scale))
+        configuration.height = max(1, Int(Double(display.height) * scale))
+        configuration.showsCursor = false
+
+        return try await SCScreenshotManager.captureImage(
+            contentFilter: filter,
+            configuration: configuration
+        )
     }
 
     private static func save(_ image: CGImage) throws -> URL {

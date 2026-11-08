@@ -336,6 +336,9 @@ extension Notification.Name {
     static let olloCaptureMainScreen =
         Notification.Name("ollo.captureMainScreen")
 
+    static let olloCaptureSelectedDisplay =
+        Notification.Name("olloCaptureSelectedDisplay")
+
     static let olloNavigateSelection =
         Notification.Name("ollo.navigateSelection")
 
@@ -366,6 +369,6 @@ extension Notification.Name {
     static let olloCaptureSelectedWindow =
         Notification.Name("ollo.captureSelectedWindow")
 
-    static let olloToastMessage = 
+    static let olloToastMessage =
         Notification.Name("ollo.toastMessage")
 }

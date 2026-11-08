@@ -16,6 +16,7 @@ struct ContentView: View {
     @State private var toast: ToastPayload?
     @State private var selectedAction: CaptureAction = .window
     @State private var showingWindowPicker = false
+    @State private var showingDisplayPicker = false
     @State private var copyModeEnabled = false
     @FocusState private var focusedAction: CaptureAction?
 
@@ -61,6 +62,8 @@ struct ContentView: View {
                 libraryView
             } else if showingWindowPicker {
                 windowPickerView
+            } else if showingDisplayPicker {
+                displayPickerView
             } else {
                 launcherView
             }
@@ -88,7 +91,10 @@ struct ContentView: View {
             }
 
             // Subviews handle their own arrow-key navigation.
-            guard !showingWindowPicker, !showingLibrary else {
+            guard !showingWindowPicker,
+                !showingDisplayPicker,
+                !showingLibrary
+            else {
                 return
             }
 
@@ -117,6 +123,13 @@ struct ContentView: View {
                 )
                 return
             }
+            if showingDisplayPicker {
+                NotificationCenter.default.post(
+                    name: .olloCaptureSelectedDisplay,
+                    object: nil
+                )
+                return
+            }
 
             guard !showingLibrary,
                 filteredActions.contains(selectedAction)
@@ -137,7 +150,7 @@ struct ContentView: View {
                 return
             }
 
-            guard !showingWindowPicker else { return }
+            guard !showingWindowPicker, !showingDisplayPicker else { return }
 
             copyModeEnabled.toggle()
 
@@ -168,25 +181,13 @@ struct ContentView: View {
         ) { _ in
             print(
                 "Ollo (ContentView.swift): notifcation for olloEscapePressed")
-            if showingWindowPicker || showingLibrary {
+            if showingWindowPicker || showingDisplayPicker || showingLibrary {
                 goBackIfRequired()
             } else {
                 NotificationCenter.default.post(
                     name: .olloDismissRequested,
                     object: nil
                 )
-            }
-        }
-        .onReceive(
-            NotificationCenter.default.publisher(for: .olloNavigateSelection)
-        ) { notification in
-            print(
-                "Ollo (ContentView.swift): notifcation for olloNavigateSelection")
-            guard
-                let direction = notification.object as? String,
-                direction == AppConfig.shared.controls.directionBack
-            else {
-                return
             }
         }
         .onReceive(
@@ -207,6 +208,7 @@ struct ContentView: View {
         .onKeyPress(.return) {
             guard !showingLibrary,
                 !showingWindowPicker,
+                !showingDisplayPicker,
                 filteredActions.contains(selectedAction)
             else {
                 return .ignored
@@ -292,7 +294,6 @@ struct ContentView: View {
         }
     }
 
-
     private var libraryView: some View {
         ScreenshotLibraryView()
             .transition(.opacity.combined(with: .move(edge: .trailing)))
@@ -322,6 +323,34 @@ struct ContentView: View {
                 )
             }
 
+        )
+        .transition(.opacity.combined(with: .move(edge: .trailing)))
+    }
+
+    private var displayPickerView: some View {
+        DisplayPickerView(
+            onCaptured: { savedURL in
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.84)) {
+                    showingDisplayPicker = false
+                }
+
+                handleCapturedScreenshot(at: savedURL)
+            },
+            onCancel: {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.84)) {
+                    showingDisplayPicker = false
+                }
+            },
+            onError: { message in
+                showingDisplayPicker = false
+
+                GeneralUtils.generateToast(
+                    title: AppConfig.shared.capture.failureTitle,
+                    message: message,
+                    thumbnailUrl: nil,
+                    type: GeneralUtils.ERROR_TOAST_TYPE
+                )
+            }
         )
         .transition(.opacity.combined(with: .move(edge: .trailing)))
     }
@@ -507,6 +536,12 @@ struct ContentView: View {
             }
             return
         }
+        if showingDisplayPicker {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                showingDisplayPicker = false
+            }
+            return
+        }
 
         if !showingLibrary && !showingWindowPicker && searchQuery.count > 0 {
             searchQuery = String(searchQuery.dropLast())
@@ -542,7 +577,12 @@ struct ContentView: View {
                 }
             }
 
-        case .otherScreen, .region:
+        case .otherScreen:
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.84)) {
+                showingDisplayPicker = true
+            }
+
+        case .region:
             GeneralUtils.generateToast(
                 title: AppConfig.shared.capture.failureTitle,
                 message: "This capture mode has not been implemented yet.",

@@ -1,3 +1,4 @@
+// Sources/Ollo/Models/CaptureAction.swift
 import Foundation
 
 enum CaptureAction: String, CaseIterable, Identifiable {
