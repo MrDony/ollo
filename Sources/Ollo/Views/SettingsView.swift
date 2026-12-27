@@ -4,6 +4,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @State private var quality = SettingsStore.shared.captureQuality
+    @State private var approvedPrograms = ConsentStore.shared.allowed
 
     private var config: SettingsPageSettings {
         AppConfig.shared.settings
@@ -35,6 +36,10 @@ struct SettingsView: View {
                 .font(.system(size: 10))
                 .foregroundStyle(.secondary)
 
+            Divider()
+
+            aiAccessSection
+
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -57,6 +62,63 @@ struct SettingsView: View {
                 break
             }
         }
+    }
+
+    private var aiAccessSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(config.aiAccessHeading)
+                .font(.system(size: 13, weight: .semibold))
+
+            Text(config.aiAccessHint)
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+
+            if approvedPrograms.isEmpty {
+                Text(config.aiAccessEmpty)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.white.opacity(0.5))
+            } else {
+                ScrollView {
+                    VStack(spacing: 6) {
+                        ForEach(approvedPrograms, id: \.self) { program in
+                            approvedRow(program)
+                        }
+                    }
+                }
+                .scrollIndicators(.hidden)
+                .frame(maxHeight: 110)
+            }
+        }
+    }
+
+    private func approvedRow(_ program: String) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text((program as NSString).lastPathComponent)
+                    .font(.system(size: 12, weight: .medium))
+
+                Text(program)
+                    .font(.system(size: 9, design: .monospaced))
+                    .foregroundStyle(.white.opacity(0.45))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+
+            Spacer(minLength: 4)
+
+            Button(config.aiAccessRevoke) {
+                ConsentStore.shared.revoke(program)
+                approvedPrograms = ConsentStore.shared.allowed
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11, weight: .medium))
+            .padding(.horizontal, 10)
+            .frame(height: 24)
+            .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 7))
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 10))
     }
 
     private func qualityRow(_ option: CaptureQuality) -> some View {

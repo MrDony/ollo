@@ -1,0 +1,178 @@
+import CoreGraphics
+import Foundation
+import ImageIO
+import UniformTypeIdentifiers
+
+@testable import Ollo
+
+/// Synthetic images and fakes shared by the agent tests.
+enum TestImages {
+    static func make(
+        width: Int = 200,
+        height: Int = 120,
+        draw: (CGContext) -> Void
+    ) -> CGImage {
+        let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )!
+        draw(context)
+        return context.makeImage()!
+    }
+
+    /// Two colours, so it is neither transparent nor uniform.
+    static func content(width: Int = 200, height: Int = 120) -> CGImage {
+        make(width: width, height: height) {
+            $0.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+            $0.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            $0.setFillColor(CGColor(red: 0.2, green: 0.3, blue: 0.9, alpha: 1))
+            $0.fill(CGRect(x: width / 4, y: height / 4, width: width / 2, height: height / 2))
+        }
+    }
+
+    static func transparent(width: Int = 200, height: Int = 120) -> CGImage {
+        make(width: width, height: height) { _ in }
+    }
+
+    static func writePNG(_ image: CGImage) throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ollo-test-\(UUID().uuidString).png")
+        let destination = CGImageDestinationCreateWithURL(
+            url as CFURL, UTType.png.identifier as CFString, 1, nil
+        )!
+        CGImageDestinationAddImage(destination, image, nil)
+        guard CGImageDestinationFinalize(destination) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        return url
+    }
+
+    static func pixelSize(of url: URL) -> (width: Int, height: Int)? {
+        guard
+            let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+            let width = properties[kCGImagePropertyPixelWidth] as? Int,
+            let height = properties[kCGImagePropertyPixelHeight] as? Int
+        else {
+            return nil
+        }
+
+        return (width, height)
+    }
+}
+
+final class Recorder<Value: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var items: [Value] = []
+
+    func add(_ value: Value) {
+        lock.lock()
+        items.append(value)
+        lock.unlock()
+    }
+
+    var all: [Value] {
+        lock.lock()
+        defer { lock.unlock() }
+        return items
+    }
+}
+
+final class FakeBackend: AgentBackend, @unchecked Sendable {
+    var windowList: [WindowInfo] = []
+    var displayList: [DisplayInfo] = []
+    var image: CGImage = TestImages.content()
+    var failure: Error?
+
+    let calls = Recorder<String>()
+    let storedFiles = Recorder<URL>()
+
+    func displays() async throws -> [DisplayInfo] {
+        calls.add("displays")
+        if let failure { throw failure }
+        return displayList
+    }
+
+    func windows() async throws -> [WindowInfo] {
+        calls.add("windows")
+        if let failure { throw failure }
+        return windowList
+    }
+
+    func captureWindow(id: UInt32) async throws -> CGImage {
+        calls.add("captureWindow \(id)")
+        if let failure { throw failure }
+        return image
+    }
+
+    func captureDisplay(id: UInt32?) async throws -> CGImage {
+        calls.add("captureDisplay \(id.map(String.init) ?? "main")")
+        if let failure { throw failure }
+        return image
+    }
+
+    func captureRegion(displayID: UInt32?, rect: CGRect) async throws -> CGImage {
+        calls.add("captureRegion \(Int(rect.width))x\(Int(rect.height))")
+        if let failure { throw failure }
+        return image
+    }
+
+    func store(_ image: CGImage) throws -> URL {
+        let url = try TestImages.writePNG(image)
+        storedFiles.add(url)
+        return url
+    }
+
+    func cleanUp() {
+        for url in storedFiles.all { try? FileManager.default.removeItem(at: url) }
+    }
+}
+
+final class FakeConsent: ConsentGate, @unchecked Sendable {
+    var outcome: ConsentOutcome = .allowed
+    let asked = Recorder<String>()
+
+    func authorize(client: ClientIdentity, summary: String) async -> ConsentOutcome {
+        asked.add(summary)
+        return outcome
+    }
+}
+
+enum TestWindows {
+    static func window(
+        _ id: UInt32, _ app: String, _ title: String, onScreen: Bool = true
+    ) -> WindowInfo {
+        WindowInfo(
+            id: id, app: app, bundleId: nil, title: title, isOnScreen: onScreen,
+            frame: AgentFrame(x: 0, y: 0, width: 800, height: 600)
+        )
+    }
+}
+
+func makeService(
+    backend: FakeBackend,
+    consent: FakeConsent,
+    captures: Recorder<String>? = nil
+) -> AgentService {
+    AgentService(
+        backend: backend,
+        consent: consent,
+        identify: { _, reportedName in
+            ClientIdentity(
+                displayName: "claude", key: "/usr/local/bin/claude", reportedName: reportedName
+            )
+        },
+        didCapture: { _, description, client in
+            captures?.add("\(client.displayName): \(description)")
+        }
+    )
+}
+
+func send(_ service: AgentService, _ json: String) async throws -> AgentResponse {
+    let data = await service.process(
+        Data(json.utf8),
+        peer: PeerInfo(pid: 123, uid: geteuid())
+    )
+    return try AgentJSON.makeDecoder().decode(AgentResponse.self, from: data)
+}

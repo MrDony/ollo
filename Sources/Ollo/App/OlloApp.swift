@@ -43,6 +43,8 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
     private var copyModeHotKeyID: UInt32?
     private var isShowingOllo = false
     private let regionSelection = RegionSelectionController()
+    private let toastHUD = ToastHUDController()
+    private var agentServer: AgentServer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         print("Ollo (OlloApp.swift): applicationDidFinishLaunching called")
@@ -89,7 +91,70 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
+        // While the launcher is closed, show toasts in their own small window.
+        NotificationCenter.default.addObserver(
+            forName: .olloToastMessage,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let payload = notification.object as? ToastPayload else { return }
+
+            Task { @MainActor in
+                guard let self, !self.isShowingOllo else { return }
+                self.toastHUD.show(payload)
+            }
+        }
+
+        startAgentServer()
+
         print("Ollo (OlloApp.swift): App launched; panel created and hidden.")
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        agentServer?.stop()
+    }
+
+    // MARK: - Agent interface
+
+    private func startAgentServer() {
+        let service = AgentService(
+            backend: LiveAgentBackend(),
+            consent: ConsentCoordinator.shared,
+            identify: { peer, reportedName in
+                ClientIdentity.resolve(
+                    ancestors: ProcessAncestry.ancestors(of: peer.pid),
+                    reportedName: reportedName
+                )
+            },
+            didCapture: { url, description, client in
+                let strings = AppConfig.shared.agent
+
+                Task { @MainActor in
+                    GeneralUtils.generateToast(
+                        title: strings.captureToastTitle,
+                        message: String(
+                            format: strings.captureToastMessage,
+                            client.displayName,
+                            description
+                        ),
+                        thumbnailUrl: url,
+                        type: GeneralUtils.INFO_TOAST_TYPE
+                    )
+                }
+            }
+        )
+
+        let server = AgentServer(path: AgentSocket.defaultPath) { request, peer in
+            await service.process(request, peer: peer)
+        }
+
+        do {
+            try server.start()
+            agentServer = server
+            print("Ollo (OlloApp.swift): agent socket listening at \(AgentSocket.defaultPath)")
+        } catch {
+            print("Ollo (OlloApp.swift): agent socket not started: \(error)")
+        }
     }
 
     // MARK: - Region selection

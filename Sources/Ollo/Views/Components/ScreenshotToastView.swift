@@ -2,7 +2,7 @@
 import AppKit
 import SwiftUI
 
-public struct ToastPayload {
+public struct ToastPayload: Sendable {
     let id = UUID()
     public let title: String
     public let message: String

@@ -67,11 +67,33 @@ struct SettingsPageSettings: Decodable {
     let highTitle: String
     let highDetail: String
     let openHint: String
+    let aiAccessHeading: String
+    let aiAccessHint: String
+    let aiAccessEmpty: String
+    let aiAccessRevoke: String
 }
 
 struct AgentSettings: Decodable {
+    let captureToastTitle: String
+    let captureToastMessage: String
+    let consent: AgentConsentSettings
     /// Advice returned with each failure code, keyed by the code's raw value.
     let hints: [String: String]
+}
+
+struct AgentConsentSettings: Decodable {
+    let title: String
+    let subtitle: String
+    let programLabel: String
+    let reportedAs: String
+    let allowOnce: String
+    let alwaysAllow: String
+    let deny: String
+    let summaryListWindows: String
+    let summaryListDisplays: String
+    let summaryCaptureWindow: String
+    let summaryCaptureDisplay: String
+    let summaryCaptureRegion: String
 }
 
 struct RegionSettings: Decodable {

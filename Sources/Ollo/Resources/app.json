@@ -28,9 +28,29 @@
         "mediumDetail": "Native detail, longest side capped at 2560 px.",
         "highTitle": "High",
         "highDetail": "Full native resolution. Sharpest, largest files.",
-        "openHint": "⌘ S"
+        "openHint": "⌘ S",
+        "aiAccessHeading": "AI access",
+        "aiAccessHint": "Programs you chose to always allow. Others are asked each time.",
+        "aiAccessEmpty": "No program has permanent access.",
+        "aiAccessRevoke": "Revoke"
     },
     "agent": {
+        "captureToastTitle": "AI capture",
+        "captureToastMessage": "%@ captured %@",
+        "consent": {
+            "title": "%@ wants to use Ollo",
+            "subtitle": "A program on this Mac is asking Ollo for a screenshot.",
+            "programLabel": "Program",
+            "reportedAs": "Reports itself as “%@”",
+            "allowOnce": "Allow once",
+            "alwaysAllow": "Always allow",
+            "deny": "Deny",
+            "summaryListWindows": "See the list of your open windows",
+            "summaryListDisplays": "See the list of your displays",
+            "summaryCaptureWindow": "Capture a window: %@",
+            "summaryCaptureDisplay": "Capture a full display",
+            "summaryCaptureRegion": "Capture part of a display"
+        },
         "hints": {
             "invalid_request": "Check the request fields. A capture needs a target: a window, a display or a region.",
             "not_found": "Run list-windows or list-displays for current IDs. Windows on other desktops and minimized windows are included in the list.",
