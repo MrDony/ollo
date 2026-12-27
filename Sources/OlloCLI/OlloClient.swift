@@ -3,6 +3,7 @@ import Darwin
 import Foundation
 
 /// Sends one request to the running Ollo app and returns its one-line reply.
+/// If the app is not running, it is started first when an Ollo.app can be found.
 enum OlloClient {
     struct Reply {
         let object: [String: Any]
@@ -34,25 +35,79 @@ enum OlloClient {
         failure("ollo_not_running", "Ollo is not running.", hint: "Start Ollo, then retry.")
     }
 
-    static func send(_ request: [String: Any]) -> Reply {
+    // MARK: - Starting the app
+
+    /// The Ollo app to start when it is not running: `OLLO_APP`, the app this tool lives
+    /// in, or Ollo.app in ~/Applications or /Applications.
+    static func appURL() -> URL? {
+        let fileManager = FileManager.default
+        var candidates: [URL] = []
+
+        if let override = ProcessInfo.processInfo.environment["OLLO_APP"] {
+            candidates.append(URL(fileURLWithPath: override))
+        }
+
+        var directory = Bundle.main.executableURL?.resolvingSymlinksInPath()
+
+        while let current = directory, current.path != "/" {
+            if current.pathExtension == "app" {
+                candidates.append(current)
+                break
+            }
+
+            directory = current.deletingLastPathComponent()
+        }
+
+        candidates.append(URL(fileURLWithPath: NSHomeDirectory() + "/Applications/Ollo.app"))
+        candidates.append(URL(fileURLWithPath: "/Applications/Ollo.app"))
+
+        return candidates.first { fileManager.fileExists(atPath: $0.path) }
+    }
+
+    private static var autoLaunchEnabled: Bool {
+        ProcessInfo.processInfo.environment["OLLO_NO_AUTOLAUNCH"] != "1"
+    }
+
+    /// Starts the app and waits for its socket. Returns the connected descriptor.
+    private static func launchAndConnect() -> Int32? {
+        guard autoLaunchEnabled, let app = appURL() else { return nil }
+
+        let opener = Process()
+        opener.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        opener.arguments = ["-g", app.path]
+
+        guard (try? opener.run()) != nil else { return nil }
+        opener.waitUntilExit()
+
+        // The app needs a moment to start listening.
+        for _ in 0..<50 {
+            if let descriptor = connectOnce() { return descriptor }
+            usleep(200_000)
+        }
+
+        return nil
+    }
+
+    // MARK: - Socket
+
+    private static func makeAddress() -> sockaddr_un? {
         var address = sockaddr_un()
         address.sun_family = sa_family_t(AF_UNIX)
         address.sun_len = UInt8(MemoryLayout<sockaddr_un>.size)
 
         let pathBytes = socketPath.utf8CString.map { UInt8(bitPattern: $0) }
 
-        guard pathBytes.count <= MemoryLayout.size(ofValue: address.sun_path) else {
-            return failure(
-                "invalid_request", "The socket path is too long.",
-                hint: "Use a shorter OLLO_SOCKET path."
-            )
-        }
+        guard pathBytes.count <= MemoryLayout.size(ofValue: address.sun_path) else { return nil }
 
         withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: pathBytes) }
+        return address
+    }
+
+    private static func connectOnce() -> Int32? {
+        guard var address = makeAddress() else { return nil }
 
         let descriptor = socket(AF_UNIX, SOCK_STREAM, 0)
-        guard descriptor >= 0 else { return notRunning }
-        defer { close(descriptor) }
+        guard descriptor >= 0 else { return nil }
 
         let connected = withUnsafePointer(to: &address) { pointer in
             pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
@@ -60,8 +115,29 @@ enum OlloClient {
             }
         }
 
-        guard connected == 0 else { return notRunning }
+        guard connected == 0 else {
+            close(descriptor)
+            return nil
+        }
 
+        return descriptor
+    }
+
+    static func send(_ request: [String: Any]) -> Reply {
+        guard makeAddress() != nil else {
+            return failure(
+                "invalid_request", "The socket path is too long.",
+                hint: "Use a shorter OLLO_SOCKET path."
+            )
+        }
+
+        guard let descriptor = connectOnce() ?? launchAndConnect() else { return notRunning }
+        defer { close(descriptor) }
+
+        return exchange(request, over: descriptor)
+    }
+
+    private static func exchange(_ request: [String: Any], over descriptor: Int32) -> Reply {
         // Waiting for the user's answer to a permission prompt can take a while.
         var timeout = timeval(tv_sec: 120, tv_usec: 0)
         setsockopt(descriptor, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))

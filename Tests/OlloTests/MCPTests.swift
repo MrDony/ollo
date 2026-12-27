@@ -17,7 +17,7 @@ private func runMCP(_ lines: [String], socket: String) async throws -> [[String:
     let result = try await runProcess(
         try mcpExecutable(),
         arguments: ["mcp"],
-        environment: ["OLLO_SOCKET": socket, "HOME": NSHomeDirectory()],
+        environment: ["OLLO_SOCKET": socket, "HOME": NSHomeDirectory(), "OLLO_NO_AUTOLAUNCH": "1"],
         input: Data((lines.joined(separator: "\n") + "\n").utf8)
     )
 

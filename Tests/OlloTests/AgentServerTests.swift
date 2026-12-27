@@ -232,7 +232,7 @@ private func runCLI(_ arguments: [String], socket: String) async throws -> CLIRe
     let result = try await runProcess(
         try cliURL(),
         arguments: arguments,
-        environment: ["OLLO_SOCKET": socket, "HOME": NSHomeDirectory()]
+        environment: ["OLLO_SOCKET": socket, "HOME": NSHomeDirectory(), "OLLO_NO_AUTOLAUNCH": "1"]
     )
 
     try #require(!result.timedOut, "ollo-cli did not exit")

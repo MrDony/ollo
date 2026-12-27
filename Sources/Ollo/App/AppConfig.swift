@@ -1,5 +1,22 @@
 import Foundation
 
+/// Where the bundled resources live.
+///
+/// SwiftPM's generated `Bundle.module` looks next to the app (the root of `Ollo.app`),
+/// which code signing rejects, or at the build folder, which only exists on the machine
+/// that built it. A packaged app keeps them in `Contents/Resources` instead.
+enum AppResources {
+    static let bundle: Bundle = {
+        if let url = Bundle.main.resourceURL?.appendingPathComponent("Ollo_Ollo.bundle"),
+            let bundle = Bundle(url: url)
+        {
+            return bundle
+        }
+
+        return Bundle.module
+    }()
+}
+
 struct AppConfig: Decodable {
     let app: AppSettings
     let storage: StorageSettings
@@ -17,7 +34,7 @@ struct AppConfig: Decodable {
 
     static let shared: AppConfig = {
         guard
-            let url = Bundle.module.url(
+            let url = AppResources.bundle.url(
                 forResource: "app",
                 withExtension: "json"
             )
