@@ -123,6 +123,25 @@ swift run Ollo
 
 No license has been selected yet. Until one is added, all rights remain with the copyright holder.
 
+## Building Ollo.app
+
+`swift run Ollo` is fine for development. For daily use, build a real app that starts
+without a terminal:
+
+```bash
+scripts/make-signing-cert.sh      # once: a free, local signing certificate
+scripts/build-app.sh --install    # builds and copies it to ~/Applications/Ollo.app
+```
+
+Why the certificate: macOS ties the Screen Recording permission to the app's signature.
+An ad-hoc signature changes on every build, so the permission would reset each time.
+Signed with the same certificate, rebuilds keep it. Nothing here needs an Apple Developer
+account. The app is not notarized, so on another Mac it needs approval under System
+Settings > Privacy & Security the first time it opens. Building from source avoids that.
+
+The first capture asks macOS for Screen Recording permission for `Ollo`. After you turn it
+on, quit and reopen Ollo.
+
 ## AI access
 
 Ollo can take screenshots for AI tools on this Mac. Everything stays local: requests go
@@ -130,7 +149,8 @@ over a private socket in `~/Library/Application Support/Ollo/`. The first reques
 each program shows a permission prompt (Allow once, Always allow, Deny). Programs you
 allow permanently are listed under Settings (`⌘S`), where you can revoke them.
 
-Ollo must be running. Then, from a terminal:
+If Ollo is not running, `ollo-cli` starts it (when `Ollo.app` is in `~/Applications` or
+`/Applications`). From a terminal:
 
 ```bash
 swift build
@@ -147,10 +167,10 @@ and can usually be captured.
 ### Claude Code (MCP)
 
 `ollo-cli mcp` is a local MCP server over stdio. Register it with the full path to the
-built binary:
+copy inside the app:
 
 ```bash
-claude mcp add ollo -- "$(pwd)/.build/debug/ollo-cli" mcp
+claude mcp add ollo -- ~/Applications/Ollo.app/Contents/MacOS/ollo-cli mcp
 ```
 
 It exposes `list_windows`, `list_displays`, `capture_window`, `capture_display` and
