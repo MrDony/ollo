@@ -69,34 +69,37 @@ extension Integration {
                 )
             )
 
+            // The screen can change between captures (a clock, terminal output), so the
+            // region is compared with full captures taken just before and just after it.
+            let beforeURL = try await ScreenshotService.captureMainDisplay()
+            defer { try? FileManager.default.removeItem(at: beforeURL) }
             let regionURL = try await ScreenshotService.captureRegion(selection)
             defer { try? FileManager.default.removeItem(at: regionURL) }
-            let fullURL = try await ScreenshotService.captureMainDisplay()
-            defer { try? FileManager.default.removeItem(at: fullURL) }
+            let afterURL = try await ScreenshotService.captureMainDisplay()
+            defer { try? FileManager.default.removeItem(at: afterURL) }
 
             let region = try load(regionURL)
-            let full = try load(fullURL)
+            let fulls = [try load(beforeURL), try load(afterURL)]
             let scale = Double(screen.backingScaleFactor)
 
             #expect(region.width == Int(480 * scale))
             #expect(region.height == Int(240 * scale))
 
-            // The region must match the top-left of the full capture, and not the
+            // The region must match the top-left of a full capture, and not the
             // bottom-left (which would mean the y axis was flipped).
-            let topLeft = try #require(
-                full.cropping(to: CGRect(x: 0, y: 0, width: region.width, height: region.height))
-            )
-            let bottomLeft = try #require(
-                full.cropping(
-                    to: CGRect(
-                        x: 0, y: full.height - region.height,
-                        width: region.width, height: region.height
+            func crops(top: Bool) throws -> [CGImage] {
+                try fulls.map { full in
+                    let y = top ? 0 : full.height - region.height
+                    return try #require(
+                        full.cropping(
+                            to: CGRect(x: 0, y: y, width: region.width, height: region.height)
+                        )
                     )
-                )
-            )
+                }
+            }
 
-            let diffTop = meanDifference(region, topLeft)
-            let diffBottom = meanDifference(region, bottomLeft)
+            let diffTop = try crops(top: true).map { meanDifference(region, $0) }.min() ?? .infinity
+            let diffBottom = try crops(top: false).map { meanDifference(region, $0) }.min() ?? .infinity
 
             #expect(diffTop <= diffBottom, "top \(diffTop) bottom \(diffBottom)")
             #expect(diffTop < 10, "region differs from the matching crop: \(diffTop)")
