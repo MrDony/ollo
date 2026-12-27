@@ -42,6 +42,8 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
     private var escapeHotKeyID: UInt32?
     private var copyModeHotKeyID: UInt32?
     private var isShowingOllo = false
+    /// The app that was frontmost when the launcher opened, so focus can go back to it.
+    private var previousApp: NSRunningApplication?
     private let regionSelection = RegionSelectionController()
     private let toastHUD = ToastHUDController()
     private var agentServer: AgentServer?
@@ -391,6 +393,10 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
 
         isShowingOllo = true
 
+        let frontmost = NSWorkspace.shared.frontmostApplication
+        previousApp = frontmost?.processIdentifier == ProcessInfo.processInfo.processIdentifier
+            ? nil : frontmost
+
         panel.level = .floating
         panel.collectionBehavior = [
             .fullScreenAuxiliary,
@@ -433,7 +439,9 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
         print("Ollo (OlloApp.swift): Show complete.")
     }
 
-    func dismissOllo() {
+    /// `restoreFocus` is false when the user clicked another app to dismiss the launcher:
+    /// that click has already chosen where focus goes.
+    func dismissOllo(restoreFocus: Bool = true) {
         guard isShowingOllo else { return }
 
         isShowingOllo = false
@@ -447,6 +455,12 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
         }
 
         olloPanel?.orderOut(nil)
+
+        if restoreFocus {
+            previousApp?.activate()
+        }
+
+        previousApp = nil
 
         print("Ollo (OlloApp.swift): Panel hidden; temporary shortcuts unregistered.")
     }
@@ -476,7 +490,7 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
                     return
                 }
 
-                self.dismissOllo()
+                self.dismissOllo(restoreFocus: false)
             }
         }
     }
