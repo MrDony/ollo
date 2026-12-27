@@ -65,10 +65,7 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
             key: shortcuts.captureScreenKey,
             modifiers: shortcuts.modifierKeys
         ) {
-            NotificationCenter.default.post(
-                name: .olloCaptureMainScreen,
-                object: nil
-            )
+            self.captureMainScreen()
         }
 
         NotificationCenter.default.addObserver(
@@ -156,6 +153,20 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
             print("Ollo (OlloApp.swift): agent socket listening at \(AgentSocket.defaultPath)")
         } catch {
             print("Ollo (OlloApp.swift): agent socket not started: \(error)")
+        }
+    }
+
+    // MARK: - Global capture shortcut
+
+    /// ⌘⇧1: capture the main display, whether or not the launcher is open.
+    private func captureMainScreen() {
+        Task { @MainActor in
+            do {
+                let url = try await ScreenshotService.captureMainDisplay()
+                CaptureFeedback.report(savedAt: url, copyMode: SettingsStore.shared.copyModeEnabled)
+            } catch {
+                CaptureFeedback.reportFailure(error)
+            }
         }
     }
 
@@ -479,9 +490,6 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
 }
 
 extension Notification.Name {
-    static let olloCaptureMainScreen =
-        Notification.Name("ollo.captureMainScreen")
-
     static let olloCaptureSelectedDisplay =
         Notification.Name("olloCaptureSelectedDisplay")
 

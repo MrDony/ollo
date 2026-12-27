@@ -18,6 +18,7 @@ struct SettingsStore: @unchecked Sendable {
     private enum Key {
         static let captureQuality = "captureQuality"
         static let extraBlockedApps = "extraBlockedApps"
+        static let copyModeEnabled = "copyModeEnabled"
     }
 
     var captureQuality: CaptureQuality {
@@ -34,5 +35,12 @@ struct SettingsStore: @unchecked Sendable {
     var extraBlockedApps: [String] {
         get { defaults.stringArray(forKey: Key.extraBlockedApps) ?? [] }
         nonmutating set { defaults.set(newValue, forKey: Key.extraBlockedApps) }
+    }
+
+    /// Copy Mode: also put new captures on the clipboard. Remembered between launches so
+    /// the global shortcut, which works without the launcher, can honour it.
+    var copyModeEnabled: Bool {
+        get { defaults.bool(forKey: Key.copyModeEnabled) }
+        nonmutating set { defaults.set(newValue, forKey: Key.copyModeEnabled) }
     }
 }

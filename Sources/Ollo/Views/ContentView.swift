@@ -19,7 +19,7 @@ struct ContentView: View {
     @State private var selectedAction: CaptureAction = .window
     @State private var showingWindowPicker = false
     @State private var showingDisplayPicker = false
-    @State private var copyModeEnabled = false
+    @State private var copyModeEnabled = SettingsStore.shared.copyModeEnabled
     @FocusState private var focusedAction: CaptureAction?
 
     private let columns = [
@@ -223,6 +223,9 @@ struct ContentView: View {
         .onExitCommand {
             print("Ollo (ContentView.swift): Exiting app via escape key.")
             NSApp.hide(nil)
+        }
+        .onChange(of: copyModeEnabled) { _, enabled in
+            SettingsStore.shared.copyModeEnabled = enabled
         }
         .onChange(of: searchQuery) { _, _ in
             let actions = filteredActions
@@ -678,39 +681,7 @@ struct ContentView: View {
     }
 
     private func handleCapturedScreenshot(at url: URL) {
-        print(
-            "Ollo (ContentView.swift): handleCapturedScreenshot with copyModeEnabled:\(copyModeEnabled)"
-        )
-        print(
-            "Ollo (ContentView.swift): showingWindowPicker:\(showingWindowPicker) showingLibrary:\(showingLibrary)"
-        )
-        guard copyModeEnabled else {
-            GeneralUtils.generateToast(
-                title: AppConfig.shared.capture.successTitle,
-                message: AppConfig.shared.capture.successMessage,
-                thumbnailUrl: url,
-                type: GeneralUtils.SUCCESS_TOAST_TYPE
-            )
-            return
-        }
-
-        do {
-            try ClipboardService.copyImage(at: url)
-
-            GeneralUtils.generateToast(
-                title: AppConfig.shared.capture.successTitle,
-                message: AppConfig.shared.copyMode.copiedMessage,
-                thumbnailUrl: url,
-                type: GeneralUtils.SUCCESS_TOAST_TYPE
-            )
-        } catch {
-            GeneralUtils.generateToast(
-                title: AppConfig.shared.capture.successTitle,
-                message: AppConfig.shared.copyMode.copyFailureMessage,
-                thumbnailUrl: url,
-                type: GeneralUtils.ERROR_TOAST_TYPE
-            )
-        }
+        CaptureFeedback.report(savedAt: url, copyMode: copyModeEnabled)
     }
 
     private func handleToastMessage(_ notification: Notification) {
