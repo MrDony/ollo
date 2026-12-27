@@ -159,6 +159,18 @@ struct WindowPickerView: View {
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+
+                    if !option.isOnCurrentDesktop {
+                        Text(config.otherDesktopBadge)
+                            .font(.system(size: 9, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.7))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(
+                                .white.opacity(0.08),
+                                in: Capsule()
+                            )
+                    }
                 }
 
                 Spacer(minLength: 4)
@@ -221,6 +233,11 @@ struct WindowPickerView: View {
             windows = try await ScreenshotService.availableWindows()
 
             selectedWindowID = windows.first?.id
+
+            // Show the list now; thumbnails fill in as they arrive.
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.84)) {
+                isLoading = false
+            }
 
             for option in windows {
                 guard !Task.isCancelled else { return }

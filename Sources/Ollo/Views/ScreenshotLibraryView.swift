@@ -7,15 +7,21 @@ struct ScreenshotLibraryView: View {
     @State private var loadError: String?
     @FocusState private var isSearchFocused: Bool
     @State private var searchQuery = ""
+    @State private var pageLimit = AppConfig.shared.library.pageSize
 
     private var config: LibrarySettings {
         AppConfig.shared.library
     }
 
+    /// Only the first `pageLimit` matches are built; the list grows on scroll.
+    private var pagedScreenshots: [ScreenshotRecord] {
+        Array(filteredScreenshots.prefix(pageLimit))
+    }
+
     private var groupedScreenshots: [(date: Date, screenshots: [ScreenshotRecord])] {
         let calendar = Calendar.current
 
-        let groups = Dictionary(grouping: filteredScreenshots) {
+        let groups = Dictionary(grouping: pagedScreenshots) {
             calendar.startOfDay(for: $0.date)
         }
 
@@ -104,8 +110,11 @@ struct ScreenshotLibraryView: View {
             isSearchFocused = true
         }
         .frame(maxWidth: CGFloat(AppConfig.shared.window.minWidth))
+        .onChange(of: searchQuery) { _, _ in
+            pageLimit = config.pageSize
+        }
         .task {
-            reloadScreenshots()
+            await reloadScreenshots()
         }
     }
 
@@ -168,16 +177,7 @@ struct ScreenshotLibraryView: View {
         _ screenshot: ScreenshotRecord
     ) -> some View {
         HStack(spacing: 10) {
-            Group {
-                if let image = NSImage(contentsOf: screenshot.url) {
-                    Image(nsImage: image)
-                        .resizable()
-                        .scaledToFill()
-                } else {
-                    Image(systemName: "photo")
-                        .foregroundStyle(.secondary)
-                }
-            }
+            ThumbnailView(url: screenshot.url, maxPixel: 192)
             .frame(width: 64, height: 48)
             .clipped()
             .clipShape(RoundedRectangle(cornerRadius: 6))
@@ -196,18 +196,25 @@ struct ScreenshotLibraryView: View {
         }
         .padding(.vertical, 3)
         .contentShape(Rectangle())
+        .onAppear {
+            // Reaching the last loaded row grows the list by one page.
+            if screenshot.id == pagedScreenshots.last?.id {
+                pageLimit += config.pageSize
+            }
+        }
     }
 
     // MARK: - Preview
 
     private var previewPanel: some View {
         VStack(spacing: 8) {
-            if let selectedScreenshot,
-                let image = NSImage(contentsOf: selectedScreenshot.url)
-            {
-                Image(nsImage: image)
-                    .resizable()
-                    .scaledToFit()
+            if let selectedScreenshot {
+                // Decoded at preview size, not full resolution; Copy still uses the file.
+                ThumbnailView(
+                    url: selectedScreenshot.url,
+                    maxPixel: 1600,
+                    contentMode: .fit
+                )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(.black.opacity(0.15))
                     .clipShape(RoundedRectangle(cornerRadius: 10))
@@ -311,9 +318,14 @@ struct ScreenshotLibraryView: View {
         )
     }
 
-    private func reloadScreenshots() {
+    private func reloadScreenshots() async {
         do {
-            screenshots = try ScreenshotLibraryService.loadScreenshots()
+            // Directory scan and file attributes run off the main thread.
+            let loaded = try await Task.detached(priority: .userInitiated) {
+                try ScreenshotLibraryService.loadScreenshots()
+            }.value
+
+            screenshots = loaded
             loadError = nil
 
             if let selectedScreenshot,
@@ -369,6 +381,11 @@ struct ScreenshotLibraryView: View {
             max(currentIndex + offset, 0),
             visibleScreenshots.count - 1
         )
+
+        // Keyboard navigation can outrun the loaded page.
+        if nextIndex >= pageLimit {
+            pageLimit = nextIndex + config.pageSize
+        }
 
         selectedScreenshot = visibleScreenshots[nextIndex]
     }

@@ -220,6 +220,11 @@ struct DisplayPickerView: View {
             displays = try await ScreenshotService.availableDisplays()
             selectedDisplayID = displays.first?.id
 
+            // Show the list now; thumbnails fill in as they arrive.
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.84)) {
+                isLoading = false
+            }
+
             for option in displays {
                 guard !Task.isCancelled else { return }
 

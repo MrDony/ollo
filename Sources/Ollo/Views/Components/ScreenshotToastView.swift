@@ -16,20 +16,13 @@ struct ScreenshotToastView: View {
     let thumbnailUrl: URL?
     let type: String
 
-    private var thumbnail: NSImage? {
-        guard let thumbnailUrl else { return nil }
-        return NSImage(contentsOf: thumbnailUrl)
-    }
-
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            if let thumbnail {
-                Image(nsImage: thumbnail)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
+            if let thumbnailUrl {
+                ThumbnailView(url: thumbnailUrl, maxPixel: 208)
                     .frame(width: 104, height: 70)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
-            } 
+            }
             VStack(alignment: .leading, spacing: 5) {
                 Label(
                     title,
