@@ -6,6 +6,7 @@ enum AgentErrorCode: String, Codable, CaseIterable, Sendable {
     case invalidRequest = "invalid_request"
     case notFound = "not_found"
     case ambiguousTarget = "ambiguous_target"
+    case targetBlocked = "target_blocked"
     case invalidRegion = "invalid_region"
     case screenRecordingDenied = "screen_recording_denied"
     case consentDenied = "consent_denied"

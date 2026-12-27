@@ -64,7 +64,9 @@ struct DisplayCaptureOption: Identifiable {
 }
 
 enum ScreenshotService {
-    static func captureMainDisplayImage() async throws -> CGImage {
+    static func captureMainDisplayImage(
+        excluding blocked: AppDenylist = .none
+    ) async throws -> CGImage {
         let content = try await SCShareableContent.excludingDesktopWindows(
             false,
             onScreenWindowsOnly: true
@@ -79,15 +81,9 @@ enum ScreenshotService {
             throw CaptureError.noDisplay
         }
 
-        let olloProcessID = ProcessInfo.processInfo.processIdentifier
-
-        let olloWindows = content.windows.filter { window in
-            window.owningApplication?.processID == olloProcessID
-        }
-
         let filter = SCContentFilter(
             display: display,
-            excludingWindows: olloWindows
+            excludingWindows: windowsToHide(in: content, blocked: blocked)
         )
 
         let configuration = SCStreamConfiguration()
@@ -122,7 +118,8 @@ enum ScreenshotService {
     /// `rect` is in points, relative to the display, with a top-left origin.
     static func captureRegionImage(
         displayID: CGDirectDisplayID,
-        rect: CGRect
+        rect: CGRect,
+        excluding blocked: AppDenylist = .none
     ) async throws -> CGImage {
         guard rect.width >= 1, rect.height >= 1 else {
             throw CaptureError.invalidRegion
@@ -150,15 +147,9 @@ enum ScreenshotService {
             throw CaptureError.invalidRegion
         }
 
-        let olloProcessID = ProcessInfo.processInfo.processIdentifier
-
-        let olloWindows = content.windows.filter {
-            $0.owningApplication?.processID == olloProcessID
-        }
-
         let filter = SCContentFilter(
             display: display,
-            excludingWindows: olloWindows
+            excludingWindows: windowsToHide(in: content, blocked: blocked)
         )
 
         let size = SettingsStore.shared.captureQuality.outputSize(
@@ -309,17 +300,14 @@ enum ScreenshotService {
             }
     }
     @MainActor
-    static func captureDisplayImage(_ option: DisplayCaptureOption) async throws -> CGImage {
+    static func captureDisplayImage(
+        _ option: DisplayCaptureOption,
+        excluding blocked: AppDenylist = .none
+    ) async throws -> CGImage {
         let content = try await SCShareableContent.excludingDesktopWindows(
             false,
             onScreenWindowsOnly: true
         )
-
-        let olloProcessID = ProcessInfo.processInfo.processIdentifier
-
-        let olloWindows = content.windows.filter {
-            $0.owningApplication?.processID == olloProcessID
-        }
 
         // Resolve the display again in case the monitor configuration changed.
         guard
@@ -332,7 +320,7 @@ enum ScreenshotService {
 
         let filter = SCContentFilter(
             display: display,
-            excludingWindows: olloWindows
+            excludingWindows: windowsToHide(in: content, blocked: blocked)
         )
 
         let configuration = SCStreamConfiguration()
@@ -398,6 +386,22 @@ enum ScreenshotService {
             contentFilter: filter,
             configuration: configuration
         )
+    }
+
+    /// Windows that must not appear in a display or region capture: Ollo's own, and
+    /// any that belong to a blocked app.
+    private static func windowsToHide(
+        in content: SCShareableContent,
+        blocked: AppDenylist
+    ) -> [SCWindow] {
+        let olloProcessID = ProcessInfo.processInfo.processIdentifier
+
+        return content.windows.filter { window in
+            guard let app = window.owningApplication else { return false }
+
+            return app.processID == olloProcessID
+                || blocked.isBlocked(appName: app.applicationName, bundleID: app.bundleIdentifier)
+        }
     }
 
     /// `SCDisplay.width/height` and `SCWindow.frame` are in points, but

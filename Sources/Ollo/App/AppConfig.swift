@@ -88,9 +88,21 @@ struct SettingsPageSettings: Decodable {
     let aiAccessHint: String
     let aiAccessEmpty: String
     let aiAccessRevoke: String
+    let blockedHeading: String
+    let blockedHint: String
+    let blockedDefaults: String
+    let blockedPlaceholder: String
+    let blockedAdd: String
+    let blockedRemove: String
+    let auditHeading: String
+    let auditHint: String
+    let auditOpen: String
 }
 
 struct AgentSettings: Decodable {
+    /// Apps AI programs can never see or capture. Entries with a dot are bundle ID prefixes;
+    /// the others are app names.
+    let blockedApps: [String]
     let captureToastTitle: String
     let captureToastMessage: String
     let consent: AgentConsentSettings

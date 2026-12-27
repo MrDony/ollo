@@ -33,7 +33,7 @@ extension Integration {
 
         @Test("captureDisplay(nil) captures the main display at native size")
         func mainDisplay() async throws {
-            let image = try await backend.captureDisplay(id: nil)
+            let image = try await backend.captureDisplay(id: nil, excluding: .none)
             let mode = try #require(CGDisplayCopyDisplayMode(CGMainDisplayID()))
 
             #expect(image.width == mode.pixelWidth)
@@ -48,7 +48,8 @@ extension Integration {
 
             let image = try await backend.captureRegion(
                 displayID: nil,
-                rect: CGRect(x: 0, y: 0, width: 200, height: 100)
+                rect: CGRect(x: 0, y: 0, width: 200, height: 100),
+                excluding: .none
             )
 
             #expect(image.width == Int(200 * main.scale))
@@ -63,7 +64,8 @@ extension Integration {
             await #expect(throws: ScreenshotService.CaptureError.self) {
                 try await backend.captureRegion(
                     displayID: nil,
-                    rect: CGRect(x: Double(main.width) - 50, y: 0, width: 200, height: 100)
+                    rect: CGRect(x: Double(main.width) - 50, y: 0, width: 200, height: 100),
+                    excluding: .none
                 )
             }
         }
@@ -78,7 +80,7 @@ extension Integration {
             }
 
             do {
-                _ = try await backend.captureDisplay(id: 4_000_000_000)
+                _ = try await backend.captureDisplay(id: 4_000_000_000, excluding: .none)
                 Issue.record("expected an error")
             } catch {
                 #expect(AgentErrorMapper.map(error).code == .notFound)
@@ -110,6 +112,65 @@ extension Integration {
             #expect(response.ok)
             #expect(result.width == mode.pixelWidth)
             #expect(TestImages.pixelSize(of: url)?.width == mode.pixelWidth)
+        }
+
+        @Test("A blocked app really disappears from a full-display capture")
+        func blockedAppIsCutOut() async throws {
+            let windows = try await backend.windows()
+            let displays = try await backend.displays()
+            let main = try #require(displays.first { $0.isMain })
+            let screenArea = Double(main.width * main.height)
+
+            // An app whose on-screen windows cover most of the display, so removing it
+            // must change the picture a lot.
+            let covering = windows.filter { window in
+                window.isOnScreen && window.frame.width * window.frame.height > screenArea * 0.5
+            }
+
+            guard let target = covering.first else {
+                print("Ollo tests: no large on-screen window, blocked-app capture check skipped")
+                return
+            }
+
+            let plain = try await backend.captureDisplay(id: nil, excluding: .none)
+            let hidden = try await backend.captureDisplay(
+                id: nil,
+                excluding: AppDenylist(entries: [target.app])
+            )
+
+            let difference = Self.meanDifference(plain, hidden)
+            print("Ollo tests: excluded \(target.app); capture changed by \(difference)")
+
+            #expect(plain.width == hidden.width && plain.height == hidden.height)
+            #expect(
+                difference > 4,
+                "excluding \(target.app) did not change the capture"
+            )
+        }
+
+        private static func meanDifference(_ a: CGImage, _ b: CGImage) -> Double {
+            func pixels(_ image: CGImage) -> [UInt8] {
+                let width = 128, height = 80
+                var buffer = [UInt8](repeating: 0, count: width * height * 4)
+                buffer.withUnsafeMutableBytes { pointer in
+                    let context = CGContext(
+                        data: pointer.baseAddress, width: width, height: height,
+                        bitsPerComponent: 8, bytesPerRow: width * 4,
+                        space: CGColorSpaceCreateDeviceRGB(),
+                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                    )
+                    context?.interpolationQuality = .low
+                    context?.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+                }
+                return buffer
+            }
+
+            let x = pixels(a), y = pixels(b)
+            var total = 0
+            for index in 0..<x.count where index % 4 != 3 {
+                total += abs(Int(x[index]) - Int(y[index]))
+            }
+            return Double(total) / Double(x.count * 3 / 4)
         }
     }
 }

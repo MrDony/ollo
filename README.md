@@ -164,6 +164,19 @@ Every command prints one line of JSON. Failures carry a `code`, a `message` and 
 telling the caller what to do. Windows on other desktops and minimized windows are listed
 and can usually be captured.
 
+### What AI programs cannot see
+
+- **Blocked apps.** Password managers (1Password, Bitwarden, LastPass, Dashlane, KeePassXC,
+  Enpass), Keychain Access and Passwords are blocked by default. They are left out of window
+  lists, refused as capture targets, and cut out of full-display and region captures, so a
+  password manager open on screen does not leak into a screenshot. Add more apps under
+  Settings (`⌘S`), by name or bundle ID.
+- **The menu bar and Dock** are not offered as targets.
+- **Activity log.** Every request is recorded in
+  `~/Library/Application Support/Ollo/ai-activity.jsonl` (who asked, what, and the result),
+  readable only by you. Settings has a button that shows it in Finder. Images are not stored
+  in the log, only where they were saved.
+
 ### Claude Code (MCP)
 
 `ollo-cli mcp` is a local MCP server over stdio. Register it with the full path to the

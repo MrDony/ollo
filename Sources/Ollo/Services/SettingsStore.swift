@@ -17,6 +17,7 @@ struct SettingsStore: @unchecked Sendable {
 
     private enum Key {
         static let captureQuality = "captureQuality"
+        static let extraBlockedApps = "extraBlockedApps"
     }
 
     var captureQuality: CaptureQuality {
@@ -27,5 +28,11 @@ struct SettingsStore: @unchecked Sendable {
         nonmutating set {
             defaults.set(newValue.rawValue, forKey: Key.captureQuality)
         }
+    }
+
+    /// Apps the user added to the blocked list, on top of the built-in ones.
+    var extraBlockedApps: [String] {
+        get { defaults.stringArray(forKey: Key.extraBlockedApps) ?? [] }
+        nonmutating set { defaults.set(newValue, forKey: Key.extraBlockedApps) }
     }
 }

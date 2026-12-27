@@ -8,10 +8,15 @@ protocol AgentBackend: Sendable {
     func displays() async throws -> [DisplayInfo]
     func windows() async throws -> [WindowInfo]
     func captureWindow(id: UInt32) async throws -> CGImage
-    /// `id == nil` means the main display.
-    func captureDisplay(id: UInt32?) async throws -> CGImage
-    /// `rect` is in points, relative to the display, top-left origin.
-    func captureRegion(displayID: UInt32?, rect: CGRect) async throws -> CGImage
+    /// `id == nil` means the main display. Windows of blocked apps are left out.
+    func captureDisplay(id: UInt32?, excluding blocked: AppDenylist) async throws -> CGImage
+    /// `rect` is in points, relative to the display, top-left origin. Windows of blocked
+    /// apps are left out.
+    func captureRegion(
+        displayID: UInt32?,
+        rect: CGRect,
+        excluding blocked: AppDenylist
+    ) async throws -> CGImage
     func store(_ image: CGImage) throws -> URL
 }
 
@@ -73,9 +78,9 @@ struct LiveAgentBackend: AgentBackend {
         return try await ScreenshotService.captureWindowImage(option)
     }
 
-    func captureDisplay(id: UInt32?) async throws -> CGImage {
+    func captureDisplay(id: UInt32?, excluding blocked: AppDenylist) async throws -> CGImage {
         guard let id else {
-            return try await ScreenshotService.captureMainDisplayImage()
+            return try await ScreenshotService.captureMainDisplayImage(excluding: blocked)
         }
 
         let options = try await ScreenshotService.availableDisplays()
@@ -84,13 +89,18 @@ struct LiveAgentBackend: AgentBackend {
             throw AgentError(.notFound, "Display \(id) was not found.")
         }
 
-        return try await ScreenshotService.captureDisplayImage(option)
+        return try await ScreenshotService.captureDisplayImage(option, excluding: blocked)
     }
 
-    func captureRegion(displayID: UInt32?, rect: CGRect) async throws -> CGImage {
+    func captureRegion(
+        displayID: UInt32?,
+        rect: CGRect,
+        excluding blocked: AppDenylist
+    ) async throws -> CGImage {
         try await ScreenshotService.captureRegionImage(
             displayID: displayID ?? CGMainDisplayID(),
-            rect: rect
+            rect: rect,
+            excluding: blocked
         )
     }
 

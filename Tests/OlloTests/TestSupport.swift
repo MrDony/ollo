@@ -88,6 +88,8 @@ final class FakeBackend: AgentBackend, @unchecked Sendable {
 
     let calls = Recorder<String>()
     let storedFiles = Recorder<URL>()
+    /// The denylist each display or region capture was asked to leave out.
+    let exclusions = Recorder<AppDenylist>()
 
     func displays() async throws -> [DisplayInfo] {
         calls.add("displays")
@@ -107,14 +109,20 @@ final class FakeBackend: AgentBackend, @unchecked Sendable {
         return image
     }
 
-    func captureDisplay(id: UInt32?) async throws -> CGImage {
+    func captureDisplay(id: UInt32?, excluding blocked: AppDenylist) async throws -> CGImage {
         calls.add("captureDisplay \(id.map(String.init) ?? "main")")
+        exclusions.add(blocked)
         if let failure { throw failure }
         return image
     }
 
-    func captureRegion(displayID: UInt32?, rect: CGRect) async throws -> CGImage {
+    func captureRegion(
+        displayID: UInt32?,
+        rect: CGRect,
+        excluding blocked: AppDenylist
+    ) async throws -> CGImage {
         calls.add("captureRegion \(Int(rect.width))x\(Int(rect.height))")
+        exclusions.add(blocked)
         if let failure { throw failure }
         return image
     }
@@ -154,10 +162,44 @@ enum TestWindows {
     }
 }
 
+final class MemoryAuditLog: AuditLog, @unchecked Sendable {
+    let entries = Recorder<AuditEntry>()
+
+    func record(_ entry: AuditEntry) {
+        entries.add(entry)
+    }
+}
+
+/// A denylist the test can change between requests.
+final class MutableDenylist: @unchecked Sendable {
+    private let lock = NSLock()
+    private var current: AppDenylist
+
+    init(_ list: AppDenylist = .none) {
+        current = list
+    }
+
+    var value: AppDenylist {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return current
+        }
+        set {
+            lock.lock()
+            current = newValue
+            lock.unlock()
+        }
+    }
+}
+
 func makeService(
     backend: FakeBackend,
     consent: FakeConsent,
-    captures: Recorder<String>? = nil
+    captures: Recorder<String>? = nil,
+    blocked: AppDenylist = .none,
+    denylist: MutableDenylist? = nil,
+    audit: (any AuditLog)? = nil
 ) -> AgentService {
     AgentService(
         backend: backend,
@@ -169,7 +211,9 @@ func makeService(
         },
         didCapture: { _, description, client in
             captures?.add("\(client.displayName): \(description)")
-        }
+        },
+        blocked: { denylist?.value ?? blocked },
+        audit: audit ?? NoAuditLog()
     )
 }
 

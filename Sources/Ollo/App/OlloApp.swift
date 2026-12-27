@@ -141,7 +141,9 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
                         type: GeneralUtils.INFO_TOAST_TYPE
                     )
                 }
-            }
+            },
+            blocked: { AppDenylist.current() },
+            audit: FileAuditLog()
         )
 
         let server = AgentServer(path: AgentSocket.defaultPath) { request, peer in

@@ -10,6 +10,9 @@ struct AgentService: Sendable {
     let identify: @Sendable (PeerInfo, String?) -> ClientIdentity
     /// Called after a successful capture so the user can be told about it.
     let didCapture: @Sendable (URL, String, ClientIdentity) -> Void
+    /// Apps AI programs may not see. Read for every request, so Settings changes apply at once.
+    var blocked: @Sendable () -> AppDenylist = { .none }
+    var audit: any AuditLog = NoAuditLog()
 
     func process(_ line: Data, peer: PeerInfo) async -> Data {
         let response = await respond(to: line, peer: peer)
@@ -40,17 +43,40 @@ struct AgentService: Sendable {
         }
 
         let client = identify(peer, request.clientName)
+        let summary = summary(of: request)
 
-        switch await consent.authorize(client: client, summary: summary(of: request)) {
+        let response: AgentResponse
+
+        switch await consent.authorize(client: client, summary: summary) {
         case .allowed:
-            break
+            response = await execute(request, client: client)
+
         case .denied:
-            return .failure(AgentError(.consentDenied, "The user denied this request."))
+            response = .failure(AgentError(.consentDenied, "The user denied this request."))
+
         case .pending:
-            return .failure(
+            response = .failure(
                 AgentError(.consentPending, "The user has not answered Ollo's prompt yet.")
             )
         }
+
+        audit.record(
+            AuditEntry(
+                time: Date(),
+                client: client.displayName,
+                program: client.key,
+                command: request.command.rawValue,
+                detail: response.capture?.description ?? summary,
+                outcome: response.ok ? "ok" : (response.error?.code.rawValue ?? "error"),
+                path: response.capture?.path
+            )
+        )
+
+        return response
+    }
+
+    private func execute(_ request: AgentRequest, client: ClientIdentity) async -> AgentResponse {
+        let denylist = blocked()
 
         do {
             switch request.command {
@@ -58,10 +84,12 @@ struct AgentService: Sendable {
                 return .displays(try await backend.displays())
 
             case .listWindows:
-                return .windows(try await backend.windows())
+                // Blocked apps are not listed at all, so their titles stay private too.
+                let windows = try await backend.windows().filter { !denylist.isBlocked($0) }
+                return .windows(windows)
 
             case .capture:
-                return .capture(try await capture(request, client: client))
+                return .capture(try await capture(request, client: client, denylist: denylist))
             }
         } catch {
             return .failure(AgentErrorMapper.map(error))
@@ -70,8 +98,11 @@ struct AgentService: Sendable {
 
     // MARK: - Capture
 
-    private func capture(_ request: AgentRequest, client: ClientIdentity) async throws
-        -> CaptureResult
+    private func capture(
+        _ request: AgentRequest,
+        client: ClientIdentity,
+        denylist: AppDenylist
+    ) async throws -> CaptureResult
     {
         // validate() guarantees a target for capture.
         guard let target = request.target else {
@@ -83,10 +114,24 @@ struct AgentService: Sendable {
 
         switch target.kind {
         case .window:
-            let windows = try await backend.windows()
+            let everything = try await backend.windows()
+            let windows = everything.filter { !denylist.isBlocked($0) }
             let query = WindowQuery(windowId: target.windowId, app: target.app, title: target.title)
 
-            switch WindowMatcher.match(query, in: windows) {
+            let match = WindowMatcher.match(query, in: windows)
+
+            // Say why, rather than "not found", when the request names a blocked app.
+            if match == .notFound,
+                WindowMatcher.match(query, in: everything.filter { denylist.isBlocked($0) })
+                    != .notFound
+            {
+                throw AgentError(
+                    .targetBlocked,
+                    "That window belongs to an app AI programs are not allowed to capture."
+                )
+            }
+
+            switch match {
             case .found(let window):
                 image = try await backend.captureWindow(id: window.id)
                 description = "\(window.app): \(window.title)"
@@ -105,7 +150,7 @@ struct AgentService: Sendable {
             }
 
         case .display:
-            image = try await backend.captureDisplay(id: target.displayId)
+            image = try await backend.captureDisplay(id: target.displayId, excluding: denylist)
             description = "display \(target.displayId.map(String.init) ?? "main")"
 
         case .region:
@@ -118,7 +163,8 @@ struct AgentService: Sendable {
 
             image = try await backend.captureRegion(
                 displayID: target.displayId,
-                rect: CGRect(x: x, y: y, width: width, height: height)
+                rect: CGRect(x: x, y: y, width: width, height: height),
+                excluding: denylist
             )
             description = "region \(Int(width))x\(Int(height)) at \(Int(x)),\(Int(y))"
         }
