@@ -64,7 +64,7 @@ struct DisplayCaptureOption: Identifiable {
 }
 
 enum ScreenshotService {
-    static func captureMainDisplay() async throws -> URL {
+    static func captureMainDisplayImage() async throws -> CGImage {
         let content = try await SCShareableContent.excludingDesktopWindows(
             false,
             onScreenWindowsOnly: true
@@ -101,14 +101,29 @@ enum ScreenshotService {
             configuration: configuration
         )
 
-        return try save(image)
+        return image
+    }
+
+    static func captureMainDisplay() async throws -> URL {
+        try save(try await captureMainDisplayImage())
     }
 
     /// Captures a rectangle of one display, excluding Ollo's own windows
     /// (launcher and selection overlay), at the display's native pixel density.
     static func captureRegion(_ selection: RegionSelection) async throws -> URL {
-        let rect = selection.displayRelativeRect
+        try save(
+            try await captureRegionImage(
+                displayID: selection.displayID,
+                rect: selection.displayRelativeRect
+            )
+        )
+    }
 
+    /// `rect` is in points, relative to the display, with a top-left origin.
+    static func captureRegionImage(
+        displayID: CGDirectDisplayID,
+        rect: CGRect
+    ) async throws -> CGImage {
         guard rect.width >= 1, rect.height >= 1 else {
             throw CaptureError.invalidRegion
         }
@@ -120,10 +135,19 @@ enum ScreenshotService {
 
         guard
             let display = content.displays.first(where: {
-                $0.displayID == selection.displayID
+                $0.displayID == displayID
             })
         else {
             throw CaptureError.noDisplay
+        }
+
+        // The region must lie inside the display.
+        guard
+            rect.minX >= 0, rect.minY >= 0,
+            rect.maxX <= CGFloat(display.width),
+            rect.maxY <= CGFloat(display.height)
+        else {
+            throw CaptureError.invalidRegion
         }
 
         let olloProcessID = ProcessInfo.processInfo.processIdentifier
@@ -153,7 +177,7 @@ enum ScreenshotService {
             configuration: configuration
         )
 
-        return try save(image)
+        return image
     }
 
     static func availableWindows() async throws -> [WindowCaptureOption] {
@@ -212,7 +236,7 @@ enum ScreenshotService {
             }
     }
     @MainActor
-    static func captureWindow(_ option: WindowCaptureOption) async throws -> URL {
+    static func captureWindowImage(_ option: WindowCaptureOption) async throws -> CGImage {
         let window = option.window
 
         let filter = SCContentFilter(
@@ -230,7 +254,12 @@ enum ScreenshotService {
             configuration: configuration
         )
 
-        return try save(image)
+        return image
+    }
+
+    @MainActor
+    static func captureWindow(_ option: WindowCaptureOption) async throws -> URL {
+        try save(try await captureWindowImage(option))
     }
     @MainActor
     static func captureWindowThumbnail(
@@ -280,7 +309,7 @@ enum ScreenshotService {
             }
     }
     @MainActor
-    static func captureDisplay(_ option: DisplayCaptureOption) async throws -> URL {
+    static func captureDisplayImage(_ option: DisplayCaptureOption) async throws -> CGImage {
         let content = try await SCShareableContent.excludingDesktopWindows(
             false,
             onScreenWindowsOnly: true
@@ -317,7 +346,12 @@ enum ScreenshotService {
             configuration: configuration
         )
 
-        return try save(image)
+        return image
+    }
+
+    @MainActor
+    static func captureDisplay(_ option: DisplayCaptureOption) async throws -> URL {
+        try save(try await captureDisplayImage(option))
     }
     @MainActor
     static func captureDisplayThumbnail(
@@ -379,7 +413,7 @@ enum ScreenshotService {
         )
     }
 
-    private static func save(_ image: CGImage) throws -> URL {
+    static func save(_ image: CGImage) throws -> URL {
         let config = AppConfig.shared
         let fileManager = FileManager.default
 
@@ -440,7 +474,7 @@ enum ScreenshotService {
         return destinationURL
     }
 
-    private enum CaptureError: LocalizedError {
+    enum CaptureError: LocalizedError {
         case noDisplay
         case saveFailed
         case invalidRegion
