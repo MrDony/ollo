@@ -6,8 +6,8 @@ Live end-to-end check of the installed Ollo.app, driven through ollo-cli and the
 
 What it needs:
   - Ollo.app installed (scripts/build-app.sh --install)
-  - the program running this script already set to "Always allow" in Ollo's prompt,
-    otherwise a permission prompt appears and must be answered
+  - this script allowed in Ollo's prompt. It is identified by its own path, so the first
+    run asks; choose "Always allow" (revoke it later in Settings)
   - Screen Recording permission granted to Ollo
 
 It changes two settings (capture quality and the blocked-app list) in Ollo's preferences

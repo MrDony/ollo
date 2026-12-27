@@ -5,6 +5,9 @@ import Foundation
 struct ProcessDescriptor: Equatable, Sendable {
     let pid: Int32
     let path: String
+    /// The command line, starting with argv[0]. Empty if it could not be read.
+    var arguments: [String] = []
+    var workingDirectory: String?
 
     var name: String { (path as NSString).lastPathComponent }
 }
@@ -41,11 +44,78 @@ struct ClientIdentity: Equatable, Sendable {
             )
         }
 
-        return ClientIdentity(
-            displayName: chosen.name,
-            key: chosen.path,
-            reportedName: reportedName
-        )
+        let (displayName, key) = identify(chosen)
+
+        return ClientIdentity(displayName: displayName, key: key, reportedName: reportedName)
+    }
+
+    // MARK: - Interpreters
+
+    /// "Always allow python3" would allow every Python script on the Mac. For interpreters
+    /// the script is part of the identity.
+    private static let interpreterPrefixes = [
+        "python", "node", "ruby", "perl", "deno", "bun", "php", "osascript", "rscript",
+    ]
+
+    static func isInterpreter(_ name: String) -> Bool {
+        let lowered = name.lowercased()
+        return interpreterPrefixes.contains { lowered.hasPrefix($0) }
+    }
+
+    private static func identify(_ process: ProcessDescriptor) -> (name: String, key: String) {
+        guard isInterpreter(process.name), let program = programArgument(of: process) else {
+            return (process.name, process.path)
+        }
+
+        return (program.name, "\(process.path) \(program.key)")
+    }
+
+    /// What the interpreter was asked to run: a script, a module (`-m`), or inline code.
+    private static func programArgument(
+        of process: ProcessDescriptor
+    ) -> (name: String, key: String)? {
+        let arguments = Array(process.arguments.dropFirst())
+        var index = 0
+
+        while index < arguments.count {
+            let argument = arguments[index]
+
+            if argument == "-m", index + 1 < arguments.count {
+                return (arguments[index + 1], "-m \(arguments[index + 1])")
+            }
+
+            if argument == "-c" || argument == "-e", index + 1 < arguments.count {
+                // One-liners differ per code, so the code is part of the key.
+                return ("\(argument) code", "\(argument) \(shortHash(arguments[index + 1]))")
+            }
+
+            if !argument.hasPrefix("-") {
+                let script = absolute(argument, in: process.workingDirectory)
+                return ((script as NSString).lastPathComponent, script)
+            }
+
+            index += 1
+        }
+
+        return nil
+    }
+
+    private static func absolute(_ path: String, in directory: String?) -> String {
+        guard !path.hasPrefix("/"), let directory else { return path }
+
+        return ((directory as NSString).appendingPathComponent(path) as NSString)
+            .standardizingPath
+    }
+
+    /// Stable across launches, unlike Swift's `hashValue`.
+    private static func shortHash(_ text: String) -> String {
+        var hash: UInt64 = 14_695_981_039_346_656_037
+
+        for byte in text.utf8 {
+            hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211
+        }
+
+        return String(hash, radix: 16)
     }
 }
 
@@ -57,7 +127,14 @@ enum ProcessAncestry {
 
         while current > 1, result.count < maxDepth, seen.insert(current).inserted {
             if let path = path(of: current) {
-                result.append(ProcessDescriptor(pid: current, path: path))
+                result.append(
+                    ProcessDescriptor(
+                        pid: current,
+                        path: path,
+                        arguments: arguments(of: current),
+                        workingDirectory: workingDirectory(of: current)
+                    )
+                )
             }
 
             guard let parent = parentPID(of: current) else { break }
@@ -74,6 +151,53 @@ enum ProcessAncestry {
         guard length > 0 else { return nil }
 
         return String(decoding: buffer.prefix(Int(length)).map { UInt8(bitPattern: $0) }, as: UTF8.self)
+    }
+
+    /// The command line, read from the kernel (`KERN_PROCARGS2`): a 4 byte argument count,
+    /// the executable path, padding, then the arguments, each ending in a zero byte.
+    static func arguments(of pid: Int32) -> [String] {
+        var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
+        var size = 0
+
+        guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > 4 else { return [] }
+
+        var buffer = [UInt8](repeating: 0, count: size)
+
+        guard sysctl(&mib, 3, &buffer, &size, nil, 0) == 0, size > 4 else { return [] }
+
+        let count = Int(buffer[0]) | Int(buffer[1]) << 8 | Int(buffer[2]) << 16 | Int(buffer[3]) << 24
+        var position = 4
+
+        // The executable path, then the zero padding after it.
+        while position < size, buffer[position] != 0 { position += 1 }
+        while position < size, buffer[position] == 0 { position += 1 }
+
+        var result: [String] = []
+
+        while result.count < count, position < size {
+            var end = position
+            while end < size, buffer[end] != 0 { end += 1 }
+
+            result.append(String(decoding: buffer[position..<end], as: UTF8.self))
+            position = end + 1
+        }
+
+        return result
+    }
+
+    private static func workingDirectory(of pid: Int32) -> String? {
+        var info = proc_vnodepathinfo()
+        let expected = Int32(MemoryLayout<proc_vnodepathinfo>.size)
+
+        guard proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &info, expected) == expected else {
+            return nil
+        }
+
+        return withUnsafePointer(to: &info.pvi_cdir.vip_path) { pointer in
+            pointer.withMemoryRebound(to: CChar.self, capacity: Int(MAXPATHLEN)) {
+                String(cString: $0)
+            }
+        }
     }
 
     private static func parentPID(of pid: Int32) -> Int32? {

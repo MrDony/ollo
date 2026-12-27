@@ -65,6 +65,125 @@ struct ClientIdentityTests {
         #expect(a.key == b.key)
     }
 
+    @Test("A script run by an interpreter is identified by the script, not the interpreter")
+    func scriptIdentity() {
+        let python = ProcessDescriptor(
+            pid: 5, path: "/opt/homebrew/bin/python3.12",
+            arguments: ["python3", "/Users/me/tools/e2e.py", "--fast"],
+            workingDirectory: "/Users/me"
+        )
+
+        let identity = ClientIdentity.resolve(
+            ancestors: [process(9, "/usr/local/bin/ollo-cli"), python], reportedName: nil
+        )
+
+        #expect(identity.key == "/opt/homebrew/bin/python3.12 /Users/me/tools/e2e.py")
+        #expect(identity.displayName == "e2e.py")
+    }
+
+    @Test("Two scripts run by the same interpreter get different keys")
+    func differentScriptsDiffer() {
+        func key(_ script: String) -> String {
+            ClientIdentity.resolve(
+                ancestors: [
+                    ProcessDescriptor(
+                        pid: 1, path: "/usr/bin/python3", arguments: ["python3", script],
+                        workingDirectory: "/tmp")
+                ],
+                reportedName: nil
+            ).key
+        }
+
+        #expect(key("/a/one.py") != key("/a/two.py"))
+        #expect(key("/a/one.py") == key("/a/one.py"))
+    }
+
+    @Test("A relative script path is resolved against the working directory")
+    func relativeScript() {
+        let identity = ClientIdentity.resolve(
+            ancestors: [
+                ProcessDescriptor(
+                    pid: 1, path: "/usr/bin/node", arguments: ["node", "./server/../index.js"],
+                    workingDirectory: "/Users/me/app")
+            ],
+            reportedName: nil
+        )
+
+        #expect(identity.key == "/usr/bin/node /Users/me/app/index.js")
+    }
+
+    @Test("Interpreter options before the script are skipped")
+    func optionsSkipped() {
+        let identity = ClientIdentity.resolve(
+            ancestors: [
+                ProcessDescriptor(
+                    pid: 1, path: "/usr/bin/python3", arguments: ["python3", "-u", "-B", "/x/run.py"])
+            ],
+            reportedName: nil
+        )
+
+        #expect(identity.key == "/usr/bin/python3 /x/run.py")
+    }
+
+    @Test("-m runs are identified by module, and -c one-liners by their code")
+    func moduleAndInline() {
+        func key(_ arguments: [String]) -> String {
+            ClientIdentity.resolve(
+                ancestors: [ProcessDescriptor(pid: 1, path: "/usr/bin/python3", arguments: arguments)],
+                reportedName: nil
+            ).key
+        }
+
+        #expect(key(["python3", "-m", "http.server"]) == "/usr/bin/python3 -m http.server")
+
+        let one = key(["python3", "-c", "print(1)"])
+        let two = key(["python3", "-c", "print(2)"])
+        #expect(one != two)
+        #expect(one == key(["python3", "-c", "print(1)"]), "the key is stable")
+    }
+
+    @Test("An interpreter with no readable script falls back to its own path")
+    func interpreterWithoutScript() {
+        let identity = ClientIdentity.resolve(
+            ancestors: [ProcessDescriptor(pid: 1, path: "/usr/bin/python3", arguments: ["python3"])],
+            reportedName: nil
+        )
+
+        #expect(identity.key == "/usr/bin/python3")
+    }
+
+    @Test("Programs that are not interpreters are unaffected by their arguments")
+    func nonInterpreter() {
+        let identity = ClientIdentity.resolve(
+            ancestors: [
+                ProcessDescriptor(pid: 1, path: "/Users/me/.local/bin/claude", arguments: ["claude", "--resume"])
+            ],
+            reportedName: nil
+        )
+
+        #expect(identity.key == "/Users/me/.local/bin/claude")
+        #expect(identity.displayName == "claude")
+    }
+
+    @Test("Interpreter names are recognised")
+    func interpreterNames() {
+        for name in ["python3", "python3.12", "Python", "node", "ruby", "perl", "deno", "bun", "osascript"] {
+            #expect(ClientIdentity.isInterpreter(name), "\(name)")
+        }
+
+        for name in ["claude", "Code", "ollo-cli", "zsh", "Xcode"] {
+            #expect(!ClientIdentity.isInterpreter(name), "\(name)")
+        }
+    }
+
+    @Test("The command line of a running process can be read")
+    func liveArguments() {
+        let arguments = ProcessAncestry.arguments(of: getpid())
+
+        #expect(!arguments.isEmpty)
+        #expect((arguments[0] as NSString).lastPathComponent.isEmpty == false)
+    }
+
     @Test("The live process ancestry of this test starts with this process")
     func liveAncestry() {
         let ancestors = ProcessAncestry.ancestors(of: getpid())
