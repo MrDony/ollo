@@ -15,6 +15,7 @@ let usage = """
       capture window  [--window-id N] [--app NAME] [--title TEXT]
       capture display [--display-id N]
       capture region  --x N --y N --width N --height N [--display-id N]
+      mcp             run as an MCP server over stdio, for AI clients
 
     Options for capture:
       --max-dimension N   downscale so the longest side is at most N pixels
@@ -27,13 +28,8 @@ let usage = """
 
 // MARK: - Output
 
-func printJSON(_ object: [String: Any]) {
-    let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data()
-    print(String(decoding: data, as: UTF8.self))
-}
-
 func fail(_ code: String, _ message: String, hint: String) -> Never {
-    printJSON(["ok": false, "error": ["code": code, "message": message, "hint": hint]])
+    print(OlloClient.failure(code, message, hint: hint).text)
     exit(1)
 }
 
@@ -59,6 +55,10 @@ guard let command = arguments.first else {
 if ["--help", "-h", "help"].contains(command) {
     print(usage)
     exit(0)
+}
+
+if command == "mcp" {
+    MCPServer.run()
 }
 
 arguments.removeFirst()
@@ -138,84 +138,9 @@ default:
 
 if let client = values["client"] { request["client_name"] = client }
 
-// MARK: - Socket
+// MARK: - Send
 
-let socketPath =
-    ProcessInfo.processInfo.environment["OLLO_SOCKET"]
-    ?? NSHomeDirectory() + "/Library/Application Support/Ollo/ollo.sock"
+let reply = OlloClient.send(request)
 
-let notRunning = {
-    fail("ollo_not_running", "Ollo is not running.", hint: "Start Ollo, then retry.")
-}
-
-var address = sockaddr_un()
-address.sun_family = sa_family_t(AF_UNIX)
-address.sun_len = UInt8(MemoryLayout<sockaddr_un>.size)
-
-let pathBytes = socketPath.utf8CString.map { UInt8(bitPattern: $0) }
-
-guard pathBytes.count <= MemoryLayout.size(ofValue: address.sun_path) else {
-    fail("invalid_request", "The socket path is too long.", hint: "Use a shorter OLLO_SOCKET path.")
-}
-
-withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: pathBytes) }
-
-let descriptor = socket(AF_UNIX, SOCK_STREAM, 0)
-guard descriptor >= 0 else { notRunning() }
-
-let connected = withUnsafePointer(to: &address) { pointer in
-    pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-        connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
-    }
-}
-
-guard connected == 0 else { notRunning() }
-
-// Waiting for the user's answer to a permission prompt can take a while.
-var timeout = timeval(tv_sec: 120, tv_usec: 0)
-setsockopt(descriptor, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
-
-var noSigPipe: Int32 = 1
-setsockopt(descriptor, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size))
-
-var payload = (try? JSONSerialization.data(withJSONObject: request, options: [.sortedKeys])) ?? Data()
-payload.append(0x0A)
-
-let sent = payload.withUnsafeBytes { raw -> Bool in
-    var offset = 0
-
-    while offset < raw.count {
-        let written = write(descriptor, raw.baseAddress! + offset, raw.count - offset)
-        if written <= 0 { return false }
-        offset += written
-    }
-
-    return true
-}
-
-guard sent else { notRunning() }
-
-var response = Data()
-var chunk = [UInt8](repeating: 0, count: 65536)
-
-while true {
-    let count = read(descriptor, &chunk, chunk.count)
-    if count <= 0 { break }
-    response.append(contentsOf: chunk[..<count])
-}
-
-close(descriptor)
-
-guard
-    let object = try? JSONSerialization.jsonObject(with: response) as? [String: Any],
-    let ok = object["ok"] as? Bool
-else {
-    fail(
-        "internal_error",
-        "Ollo did not return a valid response.",
-        hint: "Check Ollo's log, then retry."
-    )
-}
-
-print(String(decoding: response, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
-exit(ok ? 0 : 1)
+print(reply.text)
+exit(reply.ok ? 0 : 1)

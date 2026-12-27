@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import Testing
 import UniformTypeIdentifiers
 
 @testable import Ollo
@@ -132,9 +133,12 @@ final class FakeBackend: AgentBackend, @unchecked Sendable {
 final class FakeConsent: ConsentGate, @unchecked Sendable {
     var outcome: ConsentOutcome = .allowed
     let asked = Recorder<String>()
+    /// The name each client reported for itself.
+    let reportedNames = Recorder<String>()
 
     func authorize(client: ClientIdentity, summary: String) async -> ConsentOutcome {
         asked.add(summary)
+        reportedNames.add(client.reportedName ?? "-")
         return outcome
     }
 }
@@ -175,4 +179,118 @@ func send(_ service: AgentService, _ json: String) async throws -> AgentResponse
         peer: PeerInfo(pid: 123, uid: geteuid())
     )
     return try AgentJSON.makeDecoder().decode(AgentResponse.self, from: data)
+}
+
+/// Runs blocking work (socket reads, waiting for a process) on a plain GCD thread.
+/// Blocking inside an async test occupies one of the few Swift concurrency threads, and
+/// when enough tests do that at once the server they are waiting for can never run.
+func offPool<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
+    await withCheckedContinuation { continuation in
+        DispatchQueue.global().async { continuation.resume(returning: work()) }
+    }
+}
+
+/// Parent suite for tests that launch `ollo-cli`. Launching processes concurrently can
+/// leak one test's pipe ends into another test's child, so these run one at a time.
+@Suite("Subprocess (ollo-cli)", .serialized)
+enum Subprocess {}
+
+private final class Collected: @unchecked Sendable {
+    private let lock = NSLock()
+    private var data = Data()
+
+    func append(_ chunk: Data) {
+        lock.lock()
+        data.append(chunk)
+        lock.unlock()
+    }
+
+    var value: Data {
+        lock.lock()
+        defer { lock.unlock() }
+        return data
+    }
+}
+
+struct ProcessResult {
+    let status: Int32
+    let output: Data
+    let timedOut: Bool
+
+    var text: String {
+        String(decoding: output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+/// Runs `executable`, optionally feeding `input` on stdin and then closing it.
+///
+/// Output is collected as it arrives instead of waiting for end of file, and a watchdog
+/// terminates a process that does not exit, so a stuck child fails its test rather than
+/// hanging the whole run.
+func runProcess(
+    _ executable: URL,
+    arguments: [String],
+    environment: [String: String],
+    input: Data? = nil,
+    timeout: TimeInterval = 30
+) async throws -> ProcessResult {
+    let process = Process()
+    process.executableURL = executable
+    process.arguments = arguments
+    process.environment = environment
+
+    let stdout = Pipe()
+    process.standardOutput = stdout
+    process.standardError = stdout
+
+    let stdin = Pipe()
+    process.standardInput = stdin
+
+    let collected = Collected()
+    stdout.fileHandleForReading.readabilityHandler = { handle in
+        let chunk = handle.availableData
+
+        if chunk.isEmpty {
+            handle.readabilityHandler = nil
+        } else {
+            collected.append(chunk)
+        }
+    }
+
+    let timedOut = Collected()
+
+    return try await withCheckedThrowingContinuation { continuation in
+        process.terminationHandler = { finished in
+            // Let the handler drain what the process wrote just before it exited.
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) {
+                stdout.fileHandleForReading.readabilityHandler = nil
+                continuation.resume(
+                    returning: ProcessResult(
+                        status: finished.terminationStatus,
+                        output: collected.value,
+                        timedOut: !timedOut.value.isEmpty
+                    )
+                )
+            }
+        }
+
+        do {
+            try process.run()
+        } catch {
+            continuation.resume(throwing: error)
+            return
+        }
+
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+            if process.isRunning {
+                timedOut.append(Data([1]))
+                process.terminate()
+            }
+        }
+
+        DispatchQueue.global().async {
+            if let input { stdin.fileHandleForWriting.write(input) }
+            try? stdin.fileHandleForWriting.close()
+        }
+    }
 }

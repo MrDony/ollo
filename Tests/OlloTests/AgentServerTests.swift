@@ -63,7 +63,7 @@ struct AgentServerTests {
         try server.start()
         defer { server.stop() }
 
-        #expect(roundTrip(path: path, request: "hello") == "echo:hello\n")
+        #expect(await offPool { roundTrip(path: path, request: "hello") } == "echo:hello\n")
     }
 
     @Test("The handler sees this process as the peer")
@@ -77,7 +77,7 @@ struct AgentServerTests {
         try server.start()
         defer { server.stop() }
 
-        _ = roundTrip(path: path, request: "x")
+        _ = await offPool { roundTrip(path: path, request: "x") }
 
         let peer = try #require(seen.all.first)
         #expect(peer.pid == getpid())
@@ -85,7 +85,7 @@ struct AgentServerTests {
     }
 
     @Test("The socket is private to the user")
-    func permissions() throws {
+    func permissions() async throws {
         let path = shortSocketPath()
         let server = AgentServer(path: path) { _, _ in Data() }
         try server.start()
@@ -97,7 +97,7 @@ struct AgentServerTests {
     }
 
     @Test("A second server on the same socket refuses to start")
-    func alreadyRunning() throws {
+    func alreadyRunning() async throws {
         let path = shortSocketPath()
         let first = AgentServer(path: path) { _, _ in Data() }
         try first.start()
@@ -113,7 +113,7 @@ struct AgentServerTests {
     }
 
     @Test("A stale file at the socket path is replaced")
-    func staleFile() throws {
+    func staleFile() async throws {
         let path = shortSocketPath()
         FileManager.default.createFile(atPath: path, contents: Data("stale".utf8))
 
@@ -121,11 +121,11 @@ struct AgentServerTests {
         try server.start()
         defer { server.stop() }
 
-        #expect(roundTrip(path: path, request: "x") == "fresh\n")
+        #expect(await offPool { roundTrip(path: path, request: "x") } == "fresh\n")
     }
 
     @Test("A path that is too long is rejected")
-    func pathTooLong() {
+    func pathTooLong() async {
         let path = "/tmp/" + String(repeating: "a", count: 200) + ".sock"
         let server = AgentServer(path: path) { _, _ in Data() }
 
@@ -135,27 +135,27 @@ struct AgentServerTests {
     }
 
     @Test("A request without a trailing newline is handled when the client closes its side")
-    func noNewline() throws {
+    func noNewline() async throws {
         let path = shortSocketPath()
         let server = AgentServer(path: path) { data, _ in data }
         try server.start()
         defer { server.stop() }
 
-        #expect(roundTrip(path: path, request: "abc", appendNewline: false, halfClose: true) == "abc\n")
+        #expect(await offPool { roundTrip(path: path, request: "abc", appendNewline: false, halfClose: true) } == "abc\n")
     }
 
     @Test("An empty connection gets no response")
-    func emptyConnection() throws {
+    func emptyConnection() async throws {
         let path = shortSocketPath()
         let server = AgentServer(path: path) { _, _ in Data("never".utf8) }
         try server.start()
         defer { server.stop() }
 
-        #expect(roundTrip(path: path, request: "", appendNewline: false, halfClose: true) == "")
+        #expect(await offPool { roundTrip(path: path, request: "", appendNewline: false, halfClose: true) } == "")
     }
 
     @Test("stop() removes the socket")
-    func stopRemovesSocket() throws {
+    func stopRemovesSocket() async throws {
         let path = shortSocketPath()
         let server = AgentServer(path: path) { _, _ in Data() }
         try server.start()
@@ -177,7 +177,7 @@ struct AgentServerTests {
 
         let replies = await withTaskGroup(of: String?.self) { group in
             for index in 0..<12 {
-                group.addTask { roundTrip(path: path, request: "req-\(index)") }
+                group.addTask { await offPool { roundTrip(path: path, request: "req-\(index)") } }
             }
 
             var all: [String] = []
@@ -189,7 +189,7 @@ struct AgentServerTests {
     }
 
     @Test("A request over the size limit is dropped")
-    func oversized() throws {
+    func oversized() async throws {
         let path = shortSocketPath()
         let server = AgentServer(path: path) { _, _ in Data("accepted".utf8) }
         try server.start()
@@ -197,7 +197,7 @@ struct AgentServerTests {
 
         let huge = String(repeating: "a", count: AgentServer.maxRequestBytes + 4096)
 
-        #expect(roundTrip(path: path, request: huge) != "accepted\n")
+        #expect(await offPool { roundTrip(path: path, request: huge) } != "accepted\n")
     }
 }
 
@@ -229,36 +229,19 @@ private func cliURL() throws -> URL {
 }
 
 private func runCLI(_ arguments: [String], socket: String) async throws -> CLIResult {
-    let process = Process()
-    process.executableURL = try cliURL()
-    process.arguments = arguments
-    process.environment = ["OLLO_SOCKET": socket, "HOME": NSHomeDirectory()]
+    let result = try await runProcess(
+        try cliURL(),
+        arguments: arguments,
+        environment: ["OLLO_SOCKET": socket, "HOME": NSHomeDirectory()]
+    )
 
-    let pipe = Pipe()
-    process.standardOutput = pipe
-    process.standardError = pipe
+    try #require(!result.timedOut, "ollo-cli did not exit")
 
-    return try await withCheckedThrowingContinuation { continuation in
-        process.terminationHandler = { finished in
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            continuation.resume(
-                returning: CLIResult(
-                    status: finished.terminationStatus,
-                    output: String(decoding: data, as: UTF8.self)
-                        .trimmingCharacters(in: .whitespacesAndNewlines)
-                )
-            )
-        }
-
-        do {
-            try process.run()
-        } catch {
-            continuation.resume(throwing: error)
-        }
-    }
+    return CLIResult(status: result.status, output: result.text)
 }
 
-@Suite("ollo-cli end to end", .serialized)
+extension Subprocess {
+@Suite("ollo-cli end to end")
 struct CLITests {
     private let backend = FakeBackend()
     private let consent = FakeConsent()
@@ -413,4 +396,5 @@ struct CLITests {
         #expect(result.status == 0)
         #expect(result.output.contains("capture window"))
     }
+}
 }

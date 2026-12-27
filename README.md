@@ -47,7 +47,7 @@ swift build
 Run Ollo:
 
 ```bash
-swift run
+swift run Ollo
 ```
 
 ## Permissions
@@ -116,9 +116,44 @@ swift build
 Run the app:
 
 ```bash
-swift run
+swift run Ollo
 ```
 
 ## License
 
 No license has been selected yet. Until one is added, all rights remain with the copyright holder.
+
+## AI access
+
+Ollo can take screenshots for AI tools on this Mac. Everything stays local: requests go
+over a private socket in `~/Library/Application Support/Ollo/`. The first request from
+each program shows a permission prompt (Allow once, Always allow, Deny). Programs you
+allow permanently are listed under Settings (`⌘S`), where you can revoke them.
+
+Ollo must be running. Then, from a terminal:
+
+```bash
+swift build
+.build/debug/ollo-cli list-windows
+.build/debug/ollo-cli capture window --app Chrome --title GitHub
+.build/debug/ollo-cli capture display
+.build/debug/ollo-cli capture region --x 0 --y 0 --width 800 --height 400
+```
+
+Every command prints one line of JSON. Failures carry a `code`, a `message` and a `hint`
+telling the caller what to do. Windows on other desktops and minimized windows are listed
+and can usually be captured.
+
+### Claude Code (MCP)
+
+`ollo-cli mcp` is a local MCP server over stdio. Register it with the full path to the
+built binary:
+
+```bash
+claude mcp add ollo -- "$(pwd)/.build/debug/ollo-cli" mcp
+```
+
+It exposes `list_windows`, `list_displays`, `capture_window`, `capture_display` and
+`capture_region`. Captures are returned as images, resized to 1568 px on the longest side
+unless `max_dimension` says otherwise.
+
