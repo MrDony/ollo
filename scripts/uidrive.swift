@@ -14,8 +14,9 @@
 //   shot PATH                 save a screenshot of the main display
 //   front                     print the frontmost app
 //
-// Safety: apart from `open`, `shot`, `wait` and `front`, nothing is sent unless Ollo is the
-// frontmost app, so a missed shortcut cannot send keystrokes into the editor or a chat.
+// Safety: keys and typing are only sent while Ollo is the frontmost app, so a missed shortcut
+// cannot send keystrokes into the editor or a chat. Mouse actions are only sent to a point
+// inside a window that Ollo owns.
 // Needs Accessibility permission for the app that runs it.
 import AppKit
 import CoreGraphics
@@ -42,6 +43,37 @@ func requireOllo(_ action: String) {
         FileHandle.standardError.write(
             Data("refusing to \(action): the frontmost app is \(frontApp()), not Ollo\n".utf8))
         exit(3)
+    }
+}
+
+/// True if `point` (top-left origin, in points) lies inside a window that Ollo owns. Mouse
+/// actions are refused otherwise, so a missed overlay cannot send a click to another app.
+func olloWindowContains(_ point: CGPoint) -> Bool {
+    let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+    let windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
+
+    return windows.contains { window in
+        guard
+            (window[kCGWindowOwnerName as String] as? String) == "Ollo",
+            let bounds = window[kCGWindowBounds as String] as? [String: CGFloat]
+        else {
+            return false
+        }
+
+        let frame = CGRect(
+            x: bounds["X"] ?? 0, y: bounds["Y"] ?? 0,
+            width: bounds["Width"] ?? 0, height: bounds["Height"] ?? 0
+        )
+
+        return frame.contains(point)
+    }
+}
+
+func requireOlloWindow(at point: CGPoint, _ action: String) {
+    guard olloWindowContains(point) else {
+        FileHandle.standardError.write(
+            Data("refusing to \(action) at \(Int(point.x)),\(Int(point.y)): no Ollo window is there\n".utf8))
+        exit(4)
     }
 }
 
@@ -109,7 +141,8 @@ while index < tokens.count {
         requireOllo("type")
 
         for character in text.lowercased() {
-            guard let code = keyCodes[String(character)] else { fputs("cannot type \(character)\n", stderr); exit(2) }
+            let name = character == " " ? "space" : String(character)
+            guard let code = keyCodes[name] else { fputs("cannot type \(character)\n", stderr); exit(2) }
             press(code)
         }
 
@@ -117,7 +150,9 @@ while index < tokens.count {
 
     case "click":
         let point = CGPoint(x: number(), y: number())
-        requireOllo("click")
+        // A click is only ever sent into a window that Ollo owns, so it does not matter which
+        // app is frontmost (the permission prompt does not take focus).
+        requireOlloWindow(at: point, "click")
         mouse(.mouseMoved, point)
         pause(0.1)
         mouse(.leftMouseDown, point)
@@ -128,7 +163,7 @@ while index < tokens.count {
     case "drag":
         let start = CGPoint(x: number(), y: number())
         let end = CGPoint(x: number(), y: number())
-        requireOllo("drag")
+        requireOlloWindow(at: start, "drag")
         mouse(.mouseMoved, start)
         pause(0.1)
         mouse(.leftMouseDown, start)
