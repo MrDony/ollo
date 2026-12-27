@@ -14,6 +14,7 @@ struct ContentView: View {
     @State private var searchQuery = ""
     @State private var showingLibrary = false
     @State private var showingSettings = false
+    @State private var settingsEditing = false
     @State private var toast: ToastPayload?
     @State private var selectedAction: CaptureAction = .window
     @State private var showingWindowPicker = false
@@ -194,7 +195,10 @@ struct ContentView: View {
         ) { _ in
             print(
                 "Ollo (ContentView.swift): notifcation for olloEscapePressed")
-            if showingWindowPicker || showingDisplayPicker || showingLibrary || showingSettings {
+            // Escape first ends typing in Settings, and only then leaves it.
+            if showingSettings && settingsEditing {
+                settingsEditing = false
+            } else if showingWindowPicker || showingDisplayPicker || showingLibrary || showingSettings {
                 goBackIfRequired()
             } else {
                 NotificationCenter.default.post(
@@ -318,7 +322,7 @@ struct ContentView: View {
     }
 
     private var settingsView: some View {
-        SettingsView()
+        SettingsView(isEditing: $settingsEditing)
             .transition(.opacity.combined(with: .move(edge: .trailing)))
     }
 
@@ -580,6 +584,8 @@ struct ContentView: View {
         )
 
         if showingSettings {
+            settingsEditing = false
+
             withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
                 showingSettings = false
             }

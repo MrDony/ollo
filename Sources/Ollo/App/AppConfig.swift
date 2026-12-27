@@ -73,30 +73,23 @@ struct CaptureSettings: Decodable {
 }
 
 struct SettingsPageSettings: Decodable {
-    let title: String
-    let subtitle: String
-    let qualityHeading: String
-    let qualityHint: String
+    let captureHeading: String
+    let qualityLabel: String
     let lowTitle: String
-    let lowDetail: String
     let mediumTitle: String
-    let mediumDetail: String
     let highTitle: String
-    let highDetail: String
-    let openHint: String
     let aiAccessHeading: String
-    let aiAccessHint: String
     let aiAccessEmpty: String
     let aiAccessRevoke: String
     let blockedHeading: String
-    let blockedHint: String
-    let blockedDefaults: String
+    let blockedBuiltIn: String
+    let blockedAddLabel: String
     let blockedPlaceholder: String
-    let blockedAdd: String
     let blockedRemove: String
     let auditHeading: String
-    let auditHint: String
     let auditOpen: String
+    let keysHint: String
+    let openHint: String
 }
 
 struct AgentSettings: Decodable {
