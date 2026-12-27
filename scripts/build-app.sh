@@ -28,6 +28,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/Ollo" "$APP/Contents/MacOS/Ollo"
 cp "$BIN/ollo-cli" "$APP/Contents/MacOS/ollo-cli"
 cp -R "$BIN/Ollo_Ollo.bundle" "$APP/Contents/Resources/"
+cp assets/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -36,6 +37,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <dict>
     <key>CFBundleExecutable</key><string>Ollo</string>
     <key>CFBundleIdentifier</key><string>dev.ollo.Ollo</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundleName</key><string>Ollo</string>
     <key>CFBundleDisplayName</key><string>Ollo</string>
     <key>CFBundlePackageType</key><string>APPL</string>
@@ -71,6 +73,9 @@ if [ "${1:-}" = "--install" ]; then
     mkdir -p "$HOME/Applications"
     rm -rf "$HOME/Applications/Ollo.app"
     cp -R "$APP" "$HOME/Applications/Ollo.app"
+    # Make Finder and System Settings pick up the icon right away.
+    /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
+        -f "$HOME/Applications/Ollo.app" >/dev/null 2>&1 || true
     echo "Installed ~/Applications/Ollo.app"
     echo "MCP command path: $HOME/Applications/Ollo.app/Contents/MacOS/ollo-cli"
 fi
