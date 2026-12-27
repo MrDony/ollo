@@ -19,6 +19,26 @@
             "target": "Ollo",
             "configuration": "release",
             "preLaunchTask": "swift: Build Release Ollo"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:ollo}",
+            "name": "Debug ollo-cli",
+            "target": "ollo-cli",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug ollo-cli"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:ollo}",
+            "name": "Release ollo-cli",
+            "target": "ollo-cli",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release ollo-cli"
         }
     ]
 }
