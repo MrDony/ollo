@@ -177,6 +177,39 @@ and can usually be captured.
   readable only by you. Settings has a button that shows it in Finder. Images are not stored
   in the log, only where they were saved.
 
+### When a capture fails
+
+Every failure carries a `code`, a `message` and a `hint`. What each code means, and what to
+do:
+
+| Code | Meaning | What to do |
+|---|---|---|
+| `ollo_not_running` | Ollo is off and could not be started. | Install `Ollo.app` in `~/Applications` (`scripts/build-app.sh --install`) or start it. |
+| `consent_pending` | The permission prompt is waiting for you. | Answer it on the Mac, then retry. Choose **Always allow** to stop being asked. |
+| `consent_denied` | You denied the request. | Nothing. Retrying right away is refused for 30 seconds. |
+| `screen_recording_denied` | macOS has not granted Ollo Screen Recording. | System Settings > Privacy & Security > Screen & System Audio Recording > turn **Ollo** on, then restart Ollo. macOS also asks again from time to time ("Continue to Allow"); an unattended capture fails until you answer. |
+| `not_found` | No window or display matches. | Run `list-windows` / `list-displays` for current ids. Window ids change when a window is closed and reopened. |
+| `ambiguous_target` | Several windows match. | The message lists them as `id = app: title`. Capture by `--window-id`. |
+| `target_blocked` | The app is on the blocked list. | Intended. Change the list in Settings (`⌘S`). |
+| `invalid_region` | The region is empty or outside the display. | Use points from the display's top-left corner, inside its size from `list-displays`. |
+| `blank_capture` | The window rendered nothing. | Helper windows, protected content (some video) and windows that are not drawn come back empty. Bring the window on screen and retry. |
+| `capture_failed` | macOS refused the capture. The message ends with its error code. | Retry once. If it persists, bring the window to the current desktop and un-minimize it. |
+| `invalid_request` | The request is malformed. | Run `ollo-cli --help`. |
+
+Keeping windows capturable:
+
+- **Other desktops and minimized windows** are listed (`is_on_screen: false`) and in testing
+  were captured at full size. They are not guaranteed: one app window on another desktop
+  failed with `capture_failed` (macOS error -3811) while its siblings worked. If a capture
+  fails, bring the window to the current desktop.
+- **Browser tabs:** a window shows one tab, and that is what gets captured. Background tabs
+  are not drawn, so they cannot be captured. Switch to the tab first.
+- **The Mac must be awake and unlocked.** Apple reports that ScreenCaptureKit cannot capture
+  while the display sleeps. This has not been tested here.
+- **Untitled helper windows** (autofill popups, toolbars) are not listed.
+- **The menu bar and the Dock** are not available to AI programs.
+- **Windows in other apps' full-screen spaces** are listed like any other off-screen window.
+
 ### Claude Code (MCP)
 
 `ollo-cli mcp` is a local MCP server over stdio. Register it with the full path to the
