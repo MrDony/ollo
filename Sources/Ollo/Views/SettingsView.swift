@@ -56,7 +56,7 @@ struct SettingsView: View {
                             ForEach(approvedPrograms, id: \.self) { program in
                                 actionRow(
                                     .program(program),
-                                    title: (program as NSString).lastPathComponent,
+                                    title: CodeIdentity.displayName(forKey: program),
                                     action: config.aiAccessRevoke
                                 )
                                 .help(program)

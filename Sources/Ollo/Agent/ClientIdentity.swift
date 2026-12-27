@@ -1,6 +1,7 @@
 // Sources/Ollo/Agent/ClientIdentity.swift
 import Darwin
 import Foundation
+import Security
 
 struct ProcessDescriptor: Equatable, Sendable {
     let pid: Int32
@@ -8,6 +9,9 @@ struct ProcessDescriptor: Equatable, Sendable {
     /// The command line, starting with argv[0]. Empty if it could not be read.
     var arguments: [String] = []
     var workingDirectory: String?
+    /// "team:<Team ID>:<signing identifier>" if the running code is validly signed by a
+    /// developer. Unlike the path, it stays the same when the program updates itself.
+    var signedKey: String?
 
     var name: String { (path as NSString).lastPathComponent }
 }
@@ -22,6 +26,9 @@ struct ClientIdentity: Equatable, Sendable {
     let key: String
     /// What the client says it is. Shown for context, never used for decisions.
     let reportedName: String?
+    /// Older keys that also count as this program, so approvals made before a key scheme
+    /// changed still apply.
+    var legacyKeys: [String] = []
 
     /// Wrappers that sit between a program and the `ollo` tool.
     private static let transparentNames: Set<String> = [
@@ -44,9 +51,14 @@ struct ClientIdentity: Equatable, Sendable {
             )
         }
 
-        let (displayName, key) = identify(chosen)
+        let identity = identify(chosen)
 
-        return ClientIdentity(displayName: displayName, key: key, reportedName: reportedName)
+        return ClientIdentity(
+            displayName: identity.name,
+            key: identity.key,
+            reportedName: reportedName,
+            legacyKeys: identity.legacyKeys
+        )
     }
 
     // MARK: - Interpreters
@@ -62,12 +74,21 @@ struct ClientIdentity: Equatable, Sendable {
         return interpreterPrefixes.contains { lowered.hasPrefix($0) }
     }
 
-    private static func identify(_ process: ProcessDescriptor) -> (name: String, key: String) {
-        guard isInterpreter(process.name), let program = programArgument(of: process) else {
-            return (process.name, process.path)
+    private static func identify(
+        _ process: ProcessDescriptor
+    ) -> (name: String, key: String, legacyKeys: [String]) {
+        // Interpreters: the script is the program, whoever signed the interpreter.
+        if isInterpreter(process.name), let program = programArgument(of: process) {
+            return (program.name, "\(process.path) \(program.key)", [])
         }
 
-        return (program.name, "\(process.path) \(program.key)")
+        // Signed programs keep their identity across updates; the old path-based key
+        // still counts, for approvals given before this existed.
+        if let signed = process.signedKey {
+            return (process.name, signed, [process.path])
+        }
+
+        return (process.name, process.path, [])
     }
 
     /// What the interpreter was asked to run: a script, a module (`-m`), or inline code.
@@ -132,7 +153,8 @@ enum ProcessAncestry {
                         pid: current,
                         path: path,
                         arguments: arguments(of: current),
-                        workingDirectory: workingDirectory(of: current)
+                        workingDirectory: workingDirectory(of: current),
+                        signedKey: CodeIdentity.signedKey(pid: current)
                     )
                 )
             }
@@ -206,5 +228,53 @@ enum ProcessAncestry {
         let written = proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, expected)
 
         return written == expected ? Int32(info.pbi_ppid) : nil
+    }
+}
+
+/// The code-signing identity of a running process.
+enum CodeIdentity {
+    /// "team:<Team ID>:<signing identifier>", only if the running code is validly signed by
+    /// a developer team. Apple's own programs, ad-hoc and self-signed code have no team and
+    /// return nil, so they are identified by path instead.
+    static func signedKey(pid: Int32) -> String? {
+        var guest: SecCode?
+        let attributes = [kSecGuestAttributePid as String: pid] as CFDictionary
+
+        guard
+            SecCodeCopyGuestWithAttributes(nil, attributes, [], &guest) == errSecSuccess,
+            let guest,
+            // The kernel checks the pages of a running process as they load, so a program
+            // that was altered after signing fails here instead of keeping a borrowed identity.
+            SecCodeCheckValidity(guest, [], nil) == errSecSuccess
+        else {
+            return nil
+        }
+
+        var staticCode: SecStaticCode?
+        var information: CFDictionary?
+
+        guard
+            SecCodeCopyStaticCode(guest, [], &staticCode) == errSecSuccess,
+            let staticCode,
+            SecCodeCopySigningInformation(
+                staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &information
+            ) == errSecSuccess,
+            let values = information as? [String: Any],
+            let team = values[kSecCodeInfoTeamIdentifier as String] as? String,
+            let identifier = values[kSecCodeInfoIdentifier as String] as? String
+        else {
+            return nil
+        }
+
+        return "team:\(team):\(identifier)"
+    }
+
+    /// A readable name for a stored key, for the Settings list.
+    static func displayName(forKey key: String) -> String {
+        if key.hasPrefix("team:") {
+            return key.split(separator: ":", maxSplits: 2).last.map(String.init) ?? key
+        }
+
+        return (key as NSString).lastPathComponent
     }
 }

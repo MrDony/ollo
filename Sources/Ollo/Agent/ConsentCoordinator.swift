@@ -25,7 +25,7 @@ final class ConsentCoordinator: ConsentGate {
     }
 
     func authorize(client: ClientIdentity, summary: String) async -> ConsentOutcome {
-        if store.isAllowed(client.key) { return .allowed }
+        if isApproved(client) { return .allowed }
 
         if let denied = recentDenials[client.key],
             Date().timeIntervalSince(denied) < Self.denialCooldown
@@ -45,7 +45,7 @@ final class ConsentCoordinator: ConsentGate {
                 await previous.value
 
                 // It may have been approved while this prompt waited in line.
-                if self.store.isAllowed(client.key) { return .allowOnce }
+                if self.isApproved(client) { return .allowOnce }
 
                 let choice = await self.present(client: client, summary: summary)
 
@@ -68,6 +68,10 @@ final class ConsentCoordinator: ConsentGate {
         }
 
         return choice == .deny ? .denied : .allowed
+    }
+
+    private func isApproved(_ client: ClientIdentity) -> Bool {
+        store.isAllowed(client.key) || client.legacyKeys.contains(where: store.isAllowed)
     }
 
     private func present(client: ClientIdentity, summary: String) async -> ConsentChoice {
