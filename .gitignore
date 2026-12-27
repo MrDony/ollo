@@ -13,3 +13,7 @@ xcuserdata/
 .env
 .env.*
 !.env.example
+
+
+# unneeded files
+/docs
