@@ -49,6 +49,9 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
     private var agentServer: AgentServer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Flush the log line by line, so it is live when output goes to a file.
+        setvbuf(stdout, nil, _IOLBF, 0)
+
         print("Ollo (OlloApp.swift): applicationDidFinishLaunching called")
 
         NSApp.setActivationPolicy(.accessory)
@@ -418,6 +421,8 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
         installNavigationKeyMonitor()
         installOutsideClickMonitor()
 
+        NotificationCenter.default.post(name: .olloLauncherShown, object: nil)
+
         print("Ollo (OlloApp.swift): Panel shown; registering temporary shortcuts.")
 
         registerEscapeHotKey()
@@ -486,6 +491,12 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
                     return
                 }
 
+                // Clicks on the region selection overlay are not "outside" the launcher,
+                // even though macOS sometimes reports them to this global monitor.
+                if self.regionSelection.isActive {
+                    return
+                }
+
                 if panel.frame.contains(clickLocation) {
                     return
                 }
@@ -542,6 +553,9 @@ extension Notification.Name {
 
     static let olloStartRegionSelection =
         Notification.Name("ollo.startRegionSelection")
+
+    static let olloLauncherShown =
+        Notification.Name("ollo.launcherShown")
 
     static let olloOpenSettings =
         Notification.Name("ollo.openSettings")

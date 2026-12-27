@@ -21,6 +21,7 @@ struct ContentView: View {
     @State private var showingDisplayPicker = false
     @State private var copyModeEnabled = SettingsStore.shared.copyModeEnabled
     @FocusState private var focusedAction: CaptureAction?
+    @FocusState private var searchFocused: Bool
 
     private let columns = [
         GridItem(.flexible(), spacing: 12),
@@ -70,6 +71,7 @@ struct ContentView: View {
                 displayPickerView
             } else {
                 launcherView
+                    .onAppear(perform: focusSearch)
             }
 
             Spacer(minLength: 20)
@@ -183,6 +185,14 @@ struct ContentView: View {
             }
         }
         .onReceive(
+            NotificationCenter.default.publisher(for: .olloLauncherShown)
+        ) { _ in
+            // The launcher can be reopened on any screen; typing should always search.
+            if !showingLibrary && !showingSettings && !showingWindowPicker && !showingDisplayPicker {
+                focusSearch()
+            }
+        }
+        .onReceive(
             NotificationCenter.default.publisher(for: .olloOpenSettings)
         ) { _ in
             withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
@@ -220,10 +230,9 @@ struct ContentView: View {
 
             captureRegion(selection)
         }
-        .onExitCommand {
-            print("Ollo (ContentView.swift): Exiting app via escape key.")
-            NSApp.hide(nil)
-        }
+        // Escape is handled by the global Escape hotkey (see OlloAppDelegate), which is active
+        // whenever the launcher is shown. A second handler here would hide the whole app
+        // on top of that, for example when Escape is pressed in a text field.
         .onChange(of: copyModeEnabled) { _, enabled in
             SettingsStore.shared.copyModeEnabled = enabled
         }
@@ -286,6 +295,7 @@ struct ContentView: View {
                     .foregroundStyle(.white.opacity(0.42))
 
                 TextField("Search capture actions…", text: $searchQuery)
+                    .focused($searchFocused)
                     .textFieldStyle(.plain)
                     .font(.system(size: 14))
             }
@@ -578,6 +588,14 @@ struct ContentView: View {
         withAnimation(.spring(response: 0.22, dampingFraction: 0.78)) {
             selectedAction = actions[nextIndex]
             focusedAction = actions[nextIndex]
+        }
+    }
+
+    /// A launcher should always be ready to type into. The field is rebuilt whenever the
+    /// home screen comes back (from Settings, the library, a picker), so ask for focus again.
+    private func focusSearch() {
+        DispatchQueue.main.async {
+            searchFocused = true
         }
     }
 
