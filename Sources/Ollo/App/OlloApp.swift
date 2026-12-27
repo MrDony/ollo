@@ -42,6 +42,7 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
     private var escapeHotKeyID: UInt32?
     private var copyModeHotKeyID: UInt32?
     private var isShowingOllo = false
+    private let regionSelection = RegionSelectionController()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         print("Ollo (OlloApp.swift): applicationDidFinishLaunching called")
@@ -78,7 +79,84 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
+        NotificationCenter.default.addObserver(
+            forName: .olloStartRegionSelection,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.beginRegionSelection()
+            }
+        }
+
         print("Ollo (OlloApp.swift): App launched; panel created and hidden.")
+    }
+
+    // MARK: - Region selection
+
+    private func beginRegionSelection() {
+        guard
+            isShowingOllo,
+            !regionSelection.isActive,
+            let panel = olloPanel
+        else {
+            return
+        }
+
+        // Region capture stays on the display that contains Ollo.
+        let screens = NSScreen.screens
+        let index = DisplayGeometry.indexOfDisplay(
+            mostOverlapping: panel.frame,
+            in: screens.map(\.frame)
+        )
+
+        guard let screen = index.map({ screens[$0] }) ?? panel.screen ?? NSScreen.main
+        else {
+            print("Ollo (OlloApp.swift): No display found for region selection.")
+            return
+        }
+
+        // The Carbon Escape hotkey would otherwise dismiss Ollo instead of
+        // cancelling the selection.
+        unregisterEscapeHotKey()
+
+        regionSelection.begin(on: screen) { [weak self] selection in
+            self?.endRegionSelection(selection)
+        }
+    }
+
+    /// `selection` is nil when the user cancelled.
+    private func endRegionSelection(_ selection: RegionSelection?) {
+        guard isShowingOllo else { return }
+
+        registerEscapeHotKey()
+        olloPanel?.makeKeyAndOrderFront(nil)
+
+        guard let selection else { return }
+
+        // ContentView owns the shared save, Copy Mode and toast handling.
+        NotificationCenter.default.post(
+            name: .olloRegionSelected,
+            object: selection
+        )
+    }
+
+    private func registerEscapeHotKey() {
+        guard escapeHotKeyID == nil else { return }
+
+        escapeHotKeyID = shortcutService.register(
+            key: "escape",
+            modifiers: []
+        ) {
+            NotificationCenter.default.post(name: .olloEscapePressed, object: nil)
+        }
+    }
+
+    private func unregisterEscapeHotKey() {
+        guard let id = escapeHotKeyID else { return }
+
+        shortcutService.unregister(id: id)
+        escapeHotKeyID = nil
     }
 
     private func createOlloPanel() {
@@ -184,6 +262,17 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
                     object: nil
                 )
                 return nil
+            case 1, 43:  // S and comma
+                // Plain "s" or "," must reach text fields.
+                guard event.modifierFlags.contains(.command) else {
+                    return event
+                }
+
+                NotificationCenter.default.post(
+                    name: .olloOpenSettings,
+                    object: nil
+                )
+                return nil
             case 3 where event.modifierFlags.contains(.command):
                 NotificationCenter.default.post(
                     name: .olloFocusLibrarySearch,
@@ -247,14 +336,7 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
 
         print("Ollo (OlloApp.swift): Panel shown; registering temporary shortcuts.")
 
-        if escapeHotKeyID == nil {
-            escapeHotKeyID = shortcutService.register(
-                key: "escape",
-                modifiers: []
-            ) {
-                NotificationCenter.default.post(name: .olloEscapePressed, object: nil)
-            }
-        }
+        registerEscapeHotKey()
 
         if copyModeHotKeyID == nil {
             let copyMode = AppConfig.shared.copyMode
@@ -278,11 +360,8 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
 
         isShowingOllo = false
         removeOutsideClickMonitor()
-
-        if let id = escapeHotKeyID {
-            shortcutService.unregister(id: id)
-            escapeHotKeyID = nil
-        }
+        regionSelection.cancel()
+        unregisterEscapeHotKey()
 
         if let id = copyModeHotKeyID {
             shortcutService.unregister(id: id)
@@ -371,4 +450,13 @@ extension Notification.Name {
 
     static let olloToastMessage =
         Notification.Name("ollo.toastMessage")
+
+    static let olloStartRegionSelection =
+        Notification.Name("ollo.startRegionSelection")
+
+    static let olloOpenSettings =
+        Notification.Name("ollo.openSettings")
+
+    static let olloRegionSelected =
+        Notification.Name("ollo.regionSelected")
 }

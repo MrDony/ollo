@@ -13,6 +13,7 @@ private struct DemoCapture: Identifiable {
 struct ContentView: View {
     @State private var searchQuery = ""
     @State private var showingLibrary = false
+    @State private var showingSettings = false
     @State private var toast: ToastPayload?
     @State private var selectedAction: CaptureAction = .window
     @State private var showingWindowPicker = false
@@ -60,6 +61,8 @@ struct ContentView: View {
 
             if showingLibrary {
                 libraryView
+            } else if showingSettings {
+                settingsView
             } else if showingWindowPicker {
                 windowPickerView
             } else if showingDisplayPicker {
@@ -93,7 +96,8 @@ struct ContentView: View {
             // Subviews handle their own arrow-key navigation.
             guard !showingWindowPicker,
                 !showingDisplayPicker,
-                !showingLibrary
+                !showingLibrary,
+                !showingSettings
             else {
                 return
             }
@@ -132,6 +136,7 @@ struct ContentView: View {
             }
 
             guard !showingLibrary,
+                !showingSettings,
                 filteredActions.contains(selectedAction)
             else {
                 return
@@ -150,7 +155,7 @@ struct ContentView: View {
                 return
             }
 
-            guard !showingWindowPicker, !showingDisplayPicker else { return }
+            guard !showingWindowPicker, !showingDisplayPicker, !showingSettings else { return }
 
             copyModeEnabled.toggle()
 
@@ -177,11 +182,19 @@ struct ContentView: View {
             }
         }
         .onReceive(
+            NotificationCenter.default.publisher(for: .olloOpenSettings)
+        ) { _ in
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                showingLibrary = false
+                showingSettings = true
+            }
+        }
+        .onReceive(
             NotificationCenter.default.publisher(for: .olloEscapePressed)
         ) { _ in
             print(
                 "Ollo (ContentView.swift): notifcation for olloEscapePressed")
-            if showingWindowPicker || showingDisplayPicker || showingLibrary {
+            if showingWindowPicker || showingDisplayPicker || showingLibrary || showingSettings {
                 goBackIfRequired()
             } else {
                 NotificationCenter.default.post(
@@ -194,6 +207,15 @@ struct ContentView: View {
             NotificationCenter.default.publisher(for: .olloToastMessage),
             perform: handleToastMessage
         )
+        .onReceive(
+            NotificationCenter.default.publisher(for: .olloRegionSelected)
+        ) { notification in
+            guard let selection = notification.object as? RegionSelection else {
+                return
+            }
+
+            captureRegion(selection)
+        }
         .onExitCommand {
             print("Ollo (ContentView.swift): Exiting app via escape key.")
             NSApp.hide(nil)
@@ -207,6 +229,7 @@ struct ContentView: View {
         }
         .onKeyPress(.return) {
             guard !showingLibrary,
+                !showingSettings,
                 !showingWindowPicker,
                 !showingDisplayPicker,
                 filteredActions.contains(selectedAction)
@@ -292,6 +315,11 @@ struct ContentView: View {
             }
             .animation(.spring(response: 0.28, dampingFraction: 0.82), value: searchQuery)
         }
+    }
+
+    private var settingsView: some View {
+        SettingsView()
+            .transition(.opacity.combined(with: .move(edge: .trailing)))
     }
 
     private var libraryView: some View {
@@ -381,7 +409,11 @@ struct ContentView: View {
                 Text("ollo")
                     .font(.system(size: 25, weight: .bold, design: .rounded))
 
-                Text(showingLibrary ? "Your capture library" : "Capture something worth keeping")
+                Text(
+                    showingLibrary
+                        ? "Your capture library"
+                        : showingSettings ? "Settings" : "Capture something worth keeping"
+                )
                     .font(.system(size: 12))
                     .foregroundStyle(.white.opacity(0.52))
             }
@@ -390,6 +422,30 @@ struct ContentView: View {
 
             Button {
                 withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                    showingLibrary = false
+                    showingSettings.toggle()
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: showingSettings ? "arrow.left" : "gearshape")
+                        .font(.system(size: 11, weight: .medium))
+
+                    if !showingSettings {
+                        Text(AppConfig.shared.settings.openHint)
+                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    }
+                }
+                .foregroundStyle(.white.opacity(0.42))
+                .padding(.horizontal, 12)
+                .frame(height: 38)
+                .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+            }
+            .buttonStyle(.plain)
+            .help(showingSettings ? "Back to capture actions" : "Settings")
+
+            Button {
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                    showingSettings = false
                     showingLibrary.toggle()
                     searchQuery = ""
                 }
@@ -426,7 +482,7 @@ struct ContentView: View {
 
             Spacer()
 
-            if !showingLibrary {
+            if !showingLibrary && !showingSettings {
                 Button {
                     copyModeEnabled.toggle()
 
@@ -487,7 +543,7 @@ struct ContentView: View {
 
     private func moveSelection(_ direction: MoveCommandDirection) {
         let actions = filteredActions
-        guard !actions.isEmpty, !showingLibrary else { return }
+        guard !actions.isEmpty, !showingLibrary, !showingSettings else { return }
 
         let currentIndex = actions.firstIndex(of: selectedAction) ?? 0
         let columns = 2
@@ -523,6 +579,12 @@ struct ContentView: View {
             "Ollo (ContentView.swift): goBackIfRequired called with showingWindowPicker:\(showingWindowPicker) showingLibrary:\(showingLibrary)"
         )
 
+        if showingSettings {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                showingSettings = false
+            }
+            return
+        }
         if showingLibrary {
             withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
                 showingLibrary = false
@@ -583,12 +645,29 @@ struct ContentView: View {
             }
 
         case .region:
-            GeneralUtils.generateToast(
-                title: AppConfig.shared.capture.failureTitle,
-                message: "This capture mode has not been implemented yet.",
-                thumbnailUrl: nil,
-                type: GeneralUtils.ERROR_TOAST_TYPE
+            // The overlay lives outside SwiftUI; the app delegate owns it
+            // because it also owns the panel and the Escape hotkey.
+            NotificationCenter.default.post(
+                name: .olloStartRegionSelection,
+                object: nil
             )
+        }
+    }
+
+    private func captureRegion(_ selection: RegionSelection) {
+        Task { @MainActor in
+            do {
+                let savedURL = try await ScreenshotService.captureRegion(selection)
+
+                handleCapturedScreenshot(at: savedURL)
+            } catch {
+                GeneralUtils.generateToast(
+                    title: AppConfig.shared.capture.failureTitle,
+                    message: error.localizedDescription,
+                    thumbnailUrl: nil,
+                    type: GeneralUtils.ERROR_TOAST_TYPE
+                )
+            }
         }
     }
 
