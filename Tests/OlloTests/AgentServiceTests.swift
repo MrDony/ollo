@@ -239,4 +239,67 @@ struct AgentServiceTests {
 
         #expect(response.error?.hint?.isEmpty == false)
     }
+
+    @Test("A failed capture of an off-screen window explains what to do")
+    func offScreenFailureExplained() async throws {
+        backend.windowList = [TestWindows.window(5, "Claude", "Claude", onScreen: false)]
+        backend.captureFailure = NSError(
+            domain: AgentErrorMapper.screenCaptureKitDomain, code: -3811,
+            userInfo: [NSLocalizedDescriptionKey: "Failed to start stream"]
+        )
+
+        let response = try await send(
+            service(),
+            #"{"command":"capture","target":{"kind":"window","window_id":5}}"#
+        )
+
+        let error = try #require(response.error)
+        #expect(error.code == .captureFailed)
+        #expect(error.message.contains("current desktop"))
+        #expect(error.message.contains("-3811"))
+    }
+
+    @Test("The same failure on a visible window is not blamed on the desktop")
+    func onScreenFailureNotRewritten() async throws {
+        backend.windowList = [TestWindows.window(5, "Claude", "Claude", onScreen: true)]
+        backend.captureFailure = NSError(
+            domain: AgentErrorMapper.screenCaptureKitDomain, code: -3811
+        )
+
+        let response = try await send(
+            service(),
+            #"{"command":"capture","target":{"kind":"window","window_id":5}}"#
+        )
+
+        #expect(response.error?.code == .captureFailed)
+        #expect(response.error?.message.contains("current desktop") == false)
+    }
+
+    @Test("The off-screen explanation applies only to off-screen windows")
+    func explanationScope() {
+        let error = NSError(domain: AgentErrorMapper.screenCaptureKitDomain, code: -3811)
+
+        let offScreen = AgentService.explainOffScreenFailure(
+            error, window: TestWindows.window(1, "A", "B", onScreen: false))
+        let onScreen = AgentService.explainOffScreenFailure(
+            error, window: TestWindows.window(1, "A", "B", onScreen: true))
+
+        #expect(offScreen.code == .captureFailed)
+        #expect(offScreen.message.contains("current desktop"))
+        #expect(offScreen.message.contains("-3811"), "the original error code is kept")
+
+        #expect(onScreen.code == .captureFailed)
+        #expect(!onScreen.message.contains("current desktop"))
+    }
+
+    @Test("Other failures are not rewritten for off-screen windows")
+    func otherFailuresUnchanged() {
+        let denied = NSError(
+            domain: AgentErrorMapper.screenCaptureKitDomain, code: AgentErrorMapper.userDeclinedCode)
+
+        let result = AgentService.explainOffScreenFailure(
+            denied, window: TestWindows.window(1, "A", "B", onScreen: false))
+
+        #expect(result.code == .screenRecordingDenied)
+    }
 }

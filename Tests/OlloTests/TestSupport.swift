@@ -85,6 +85,8 @@ final class FakeBackend: AgentBackend, @unchecked Sendable {
     var displayList: [DisplayInfo] = []
     var image: CGImage = TestImages.content()
     var failure: Error?
+    /// Fails only the capture calls, not listing.
+    var captureFailure: Error?
 
     let calls = Recorder<String>()
     let storedFiles = Recorder<URL>()
@@ -106,6 +108,7 @@ final class FakeBackend: AgentBackend, @unchecked Sendable {
     func captureWindow(id: UInt32) async throws -> CGImage {
         calls.add("captureWindow \(id)")
         if let failure { throw failure }
+        if let captureFailure { throw captureFailure }
         return image
     }
 

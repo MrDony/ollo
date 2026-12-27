@@ -133,7 +133,12 @@ struct AgentService: Sendable {
 
             switch match {
             case .found(let window):
-                image = try await backend.captureWindow(id: window.id)
+                do {
+                    image = try await backend.captureWindow(id: window.id)
+                } catch {
+                    throw Self.explainOffScreenFailure(error, window: window)
+                }
+
                 description = "\(window.app): \(window.title)"
 
             case .notFound:
@@ -196,6 +201,21 @@ struct AgentService: Sendable {
         didCapture(url, description, client)
 
         return result
+    }
+
+    /// macOS cannot always capture a window that is on another desktop or minimized (some
+    /// app windows fail with a generic error). Say so, so the caller knows what to do.
+    static func explainOffScreenFailure(_ error: Error, window: WindowInfo) -> AgentError {
+        let mapped = AgentErrorMapper.map(error)
+
+        guard mapped.code == .captureFailed, !window.isOnScreen else { return mapped }
+
+        return AgentError(
+            .captureFailed,
+            mapped.message
+                + " This window is on another desktop or minimized, which macOS cannot always"
+                + " capture. Bring it to the current desktop and retry."
+        )
     }
 
     // MARK: - Consent text
