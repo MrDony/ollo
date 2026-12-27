@@ -14,7 +14,26 @@
         "failureTitle": "Capture Failed",
         "failureMessage": "Ollo could not capture the screen.",
         "noDisplayMessage": "No available display was found.",
-        "saveFailureMessage": "Ollo could not save the screenshot."
+        "saveFailureMessage": "Ollo could not save the screenshot.",
+        "invalidRegionMessage": "The selected region is too small to capture."
+    },
+    "settings": {
+        "title": "Settings",
+        "subtitle": "Changes apply to the next capture.",
+        "qualityHeading": "Capture quality",
+        "qualityHint": "Use ← → or ↑ ↓ to choose. Esc to go back.",
+        "lowTitle": "Low",
+        "lowDetail": "One pixel per point. Smallest files.",
+        "mediumTitle": "Medium",
+        "mediumDetail": "Native detail, longest side capped at 2560 px.",
+        "highTitle": "High",
+        "highDetail": "Full native resolution. Sharpest, largest files.",
+        "openHint": "⌘ S"
+    },
+    "region": {
+        "hint": "Drag to select a region  ·  Esc to cancel",
+        "cancelButton": "Cancel",
+        "captureButton": "Capture  ↵"
     },
     "window": {
         "minWidth": 760,
@@ -43,7 +62,8 @@
         "untitledWindow": "Untitled Window",
         "refreshButton": "Refresh",
         "thumbnailLoadingMessage": "Loading previews...",
-        "selectionHint": "Use ↑ ↓ to select, Return to capture"
+        "selectionHint": "Use ↑ ↓ to select, Return to capture",
+        "otherDesktopBadge": "Other desktop or minimized"
     },
     "library": {
         "title": "Screenshot Library",
@@ -57,7 +77,8 @@
         "loadFailureMessage": "Ollo could not load your saved screenshots.",
         "dateLabel": "Captured",
         "fileSizeLabel": "File Size",
-        "closeButton": "Close"
+        "closeButton": "Close",
+        "pageSize": 40
     },
     "shortcuts": {
         "showOlloKey": "space",

@@ -10,6 +10,9 @@ struct WindowCaptureOption: Identifiable {
 
     var id: CGWindowID { window.windowID }
 
+    /// False for windows on other desktops (Spaces) or minimized.
+    var isOnCurrentDesktop: Bool { window.isOnScreen }
+
     var applicationName: String {
         window.owningApplication?.applicationName ?? "Unknown Application"
     }
@@ -88,8 +91,61 @@ enum ScreenshotService {
         )
 
         let configuration = SCStreamConfiguration()
-        configuration.width = display.width
-        configuration.height = display.height
+        let size = outputPixelSize(of: filter)
+        configuration.width = size.width
+        configuration.height = size.height
+        configuration.showsCursor = false
+
+        let image = try await SCScreenshotManager.captureImage(
+            contentFilter: filter,
+            configuration: configuration
+        )
+
+        return try save(image)
+    }
+
+    /// Captures a rectangle of one display, excluding Ollo's own windows
+    /// (launcher and selection overlay), at the display's native pixel density.
+    static func captureRegion(_ selection: RegionSelection) async throws -> URL {
+        let rect = selection.displayRelativeRect
+
+        guard rect.width >= 1, rect.height >= 1 else {
+            throw CaptureError.invalidRegion
+        }
+
+        let content = try await SCShareableContent.excludingDesktopWindows(
+            false,
+            onScreenWindowsOnly: true
+        )
+
+        guard
+            let display = content.displays.first(where: {
+                $0.displayID == selection.displayID
+            })
+        else {
+            throw CaptureError.noDisplay
+        }
+
+        let olloProcessID = ProcessInfo.processInfo.processIdentifier
+
+        let olloWindows = content.windows.filter {
+            $0.owningApplication?.processID == olloProcessID
+        }
+
+        let filter = SCContentFilter(
+            display: display,
+            excludingWindows: olloWindows
+        )
+
+        let size = SettingsStore.shared.captureQuality.outputSize(
+            points: rect.size,
+            scale: Double(filter.pointPixelScale)
+        )
+
+        let configuration = SCStreamConfiguration()
+        configuration.sourceRect = rect
+        configuration.width = size.width
+        configuration.height = size.height
         configuration.showsCursor = false
 
         let image = try await SCScreenshotManager.captureImage(
@@ -101,20 +157,33 @@ enum ScreenshotService {
     }
 
     static func availableWindows() async throws -> [WindowCaptureOption] {
+        // Include windows that are not on the current desktop (other Spaces,
+        // minimized). ScreenCaptureKit can still capture them.
         let content = try await SCShareableContent.excludingDesktopWindows(
             true,
-            onScreenWindowsOnly: true
+            onScreenWindowsOnly: false
         )
 
         return content.windows
             .filter { window in
-                // Ignore windows that are not actually visible.
-                guard window.isOnScreen,
-                    window.frame.width > 100,
+                guard window.frame.width > 100,
                     window.frame.height > 60,
                     let app = window.owningApplication
                 else {
                     return false
+                }
+
+                // Off-screen windows include many helper windows (autofill,
+                // toolbars, popovers) that render nothing. Keep only normal,
+                // titled windows.
+                if !window.isOnScreen {
+                    let title =
+                        window.title?
+                        .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+
+                    guard window.windowLayer == 0, !title.isEmpty else {
+                        return false
+                    }
                 }
 
                 // Only show windows belonging to regular user-facing apps.
@@ -151,8 +220,9 @@ enum ScreenshotService {
         )
 
         let configuration = SCStreamConfiguration()
-        configuration.width = max(1, Int(window.frame.width))
-        configuration.height = max(1, Int(window.frame.height))
+        let size = outputPixelSize(of: filter)
+        configuration.width = max(1, size.width)
+        configuration.height = max(1, size.height)
         configuration.showsCursor = false
 
         let image = try await SCScreenshotManager.captureImage(
@@ -237,8 +307,9 @@ enum ScreenshotService {
         )
 
         let configuration = SCStreamConfiguration()
-        configuration.width = display.width
-        configuration.height = display.height
+        let size = outputPixelSize(of: filter)
+        configuration.width = size.width
+        configuration.height = size.height
         configuration.showsCursor = false
 
         let image = try await SCScreenshotManager.captureImage(
@@ -292,6 +363,19 @@ enum ScreenshotService {
         return try await SCScreenshotManager.captureImage(
             contentFilter: filter,
             configuration: configuration
+        )
+    }
+
+    /// `SCDisplay.width/height` and `SCWindow.frame` are in points, but
+    /// `SCStreamConfiguration.width/height` are pixels. Sizing from points
+    /// yields half-resolution output on Retina displays, so the size comes from
+    /// the filter's point-to-pixel scale and the quality chosen in Settings.
+    private static func outputPixelSize(
+        of filter: SCContentFilter
+    ) -> (width: Int, height: Int) {
+        SettingsStore.shared.captureQuality.outputSize(
+            points: filter.contentRect.size,
+            scale: Double(filter.pointPixelScale)
         )
     }
 
@@ -359,9 +443,12 @@ enum ScreenshotService {
     private enum CaptureError: LocalizedError {
         case noDisplay
         case saveFailed
+        case invalidRegion
 
         var errorDescription: String? {
             switch self {
+            case .invalidRegion:
+                return AppConfig.shared.capture.invalidRegionMessage
             case .noDisplay:
                 return AppConfig.shared.capture.noDisplayMessage
             case .saveFailed:

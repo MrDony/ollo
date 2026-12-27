@@ -7,6 +7,8 @@ struct AppConfig: Decodable {
     let ui: UISettings
     let windowPicker: WindowPickerSettings
     let library: LibrarySettings
+    let region: RegionSettings
+    let settings: SettingsPageSettings
     let shortcuts: ShortcutSettings
     let copyMode: CopyModeSettings
     let window: WindowSettings
@@ -49,6 +51,27 @@ struct CaptureSettings: Decodable {
     let failureMessage: String
     let noDisplayMessage: String
     let saveFailureMessage: String
+    let invalidRegionMessage: String
+}
+
+struct SettingsPageSettings: Decodable {
+    let title: String
+    let subtitle: String
+    let qualityHeading: String
+    let qualityHint: String
+    let lowTitle: String
+    let lowDetail: String
+    let mediumTitle: String
+    let mediumDetail: String
+    let highTitle: String
+    let highDetail: String
+    let openHint: String
+}
+
+struct RegionSettings: Decodable {
+    let hint: String
+    let cancelButton: String
+    let captureButton: String
 }
 
 struct UISettings: Decodable {
@@ -69,6 +92,7 @@ struct WindowPickerSettings: Decodable {
     let refreshButton: String
     let thumbnailLoadingMessage: String
     let selectionHint: String
+    let otherDesktopBadge: String
 }
 
 struct LibrarySettings: Decodable {
@@ -84,6 +108,7 @@ struct LibrarySettings: Decodable {
     let dateLabel: String
     let fileSizeLabel: String
     let closeButton: String
+    let pageSize: Int
 }
 
 struct ShortcutSettings: Decodable {
