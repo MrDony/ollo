@@ -8,6 +8,7 @@ struct AppConfig: Decodable {
     let windowPicker: WindowPickerSettings
     let library: LibrarySettings
     let region: RegionSettings
+    let agent: AgentSettings
     let settings: SettingsPageSettings
     let shortcuts: ShortcutSettings
     let copyMode: CopyModeSettings
@@ -66,6 +67,11 @@ struct SettingsPageSettings: Decodable {
     let highTitle: String
     let highDetail: String
     let openHint: String
+}
+
+struct AgentSettings: Decodable {
+    /// Advice returned with each failure code, keyed by the code's raw value.
+    let hints: [String: String]
 }
 
 struct RegionSettings: Decodable {
