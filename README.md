@@ -142,6 +142,11 @@ Settings > Privacy & Security the first time it opens. Building from source avoi
 The first capture asks macOS for Screen Recording permission for `Ollo`. After you turn it
 on, quit and reopen Ollo.
 
+## Settings
+
+⌘S opens Settings; everything works from the keyboard (↑↓ move, ←→ change, ↵ act).
+Quality, format (PNG or JPG), show cursor, screenshot folder (↵ chooses, ← resets), launch at login, AI access, blocked apps and the AI activity log.
+
 ## Editing screenshots
 
 In the library, press ⌘E on a screenshot. It opens in its own window:

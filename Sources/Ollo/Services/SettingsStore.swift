@@ -19,6 +19,9 @@ struct SettingsStore: @unchecked Sendable {
         static let captureQuality = "captureQuality"
         static let extraBlockedApps = "extraBlockedApps"
         static let copyModeEnabled = "copyModeEnabled"
+        static let imageFormat = "imageFormat"
+        static let showsCursor = "showsCursor"
+        static let screenshotFolder = "screenshotFolder"
     }
 
     var captureQuality: CaptureQuality {
@@ -42,5 +45,25 @@ struct SettingsStore: @unchecked Sendable {
     var copyModeEnabled: Bool {
         get { defaults.bool(forKey: Key.copyModeEnabled) }
         nonmutating set { defaults.set(newValue, forKey: Key.copyModeEnabled) }
+    }
+
+    var imageFormat: ImageFormat {
+        get { defaults.string(forKey: Key.imageFormat).flatMap(ImageFormat.init(rawValue:)) ?? .png }
+        nonmutating set { defaults.set(newValue.rawValue, forKey: Key.imageFormat) }
+    }
+
+    /// Whether the mouse pointer appears in captures.
+    var showsCursor: Bool {
+        get { defaults.bool(forKey: Key.showsCursor) }
+        nonmutating set { defaults.set(newValue, forKey: Key.showsCursor) }
+    }
+
+    /// Folder chosen for new screenshots; nil means Ollo's own folder.
+    var screenshotFolder: String? {
+        get { defaults.string(forKey: Key.screenshotFolder) }
+        nonmutating set {
+            if let newValue { defaults.set(newValue, forKey: Key.screenshotFolder) }
+            else { defaults.removeObject(forKey: Key.screenshotFolder) }
+        }
     }
 }

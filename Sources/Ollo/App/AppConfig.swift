@@ -73,6 +73,17 @@ struct CaptureSettings: Decodable {
 }
 
 struct SettingsPageSettings: Decodable {
+    let formatLabel: String
+    let cursorLabel: String
+    let folderLabel: String
+    let folderDefault: String
+    let folderChoose: String
+    let folderReset: String
+    let folderPrompt: String
+    let generalHeading: String
+    let loginLabel: String
+    let on: String
+    let off: String
     let captureHeading: String
     let qualityLabel: String
     let lowTitle: String

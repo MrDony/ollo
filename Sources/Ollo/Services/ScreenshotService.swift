@@ -90,7 +90,7 @@ enum ScreenshotService {
         let size = outputPixelSize(of: filter)
         configuration.width = size.width
         configuration.height = size.height
-        configuration.showsCursor = false
+        configuration.showsCursor = SettingsStore.shared.showsCursor
 
         let image = try await SCScreenshotManager.captureImage(
             contentFilter: filter,
@@ -161,7 +161,7 @@ enum ScreenshotService {
         configuration.sourceRect = rect
         configuration.width = size.width
         configuration.height = size.height
-        configuration.showsCursor = false
+        configuration.showsCursor = SettingsStore.shared.showsCursor
 
         let image = try await SCScreenshotManager.captureImage(
             contentFilter: filter,
@@ -238,7 +238,7 @@ enum ScreenshotService {
         let size = outputPixelSize(of: filter)
         configuration.width = max(1, size.width)
         configuration.height = max(1, size.height)
-        configuration.showsCursor = false
+        configuration.showsCursor = SettingsStore.shared.showsCursor
 
         let image = try await SCScreenshotManager.captureImage(
             contentFilter: filter,
@@ -274,7 +274,7 @@ enum ScreenshotService {
 
         configuration.width = max(1, Int(window.frame.width * scale))
         configuration.height = max(1, Int(window.frame.height * scale))
-        configuration.showsCursor = false
+        configuration.showsCursor = SettingsStore.shared.showsCursor
 
         return try await SCScreenshotManager.captureImage(
             contentFilter: filter,
@@ -327,7 +327,7 @@ enum ScreenshotService {
         let size = outputPixelSize(of: filter)
         configuration.width = size.width
         configuration.height = size.height
-        configuration.showsCursor = false
+        configuration.showsCursor = SettingsStore.shared.showsCursor
 
         let image = try await SCScreenshotManager.captureImage(
             contentFilter: filter,
@@ -380,7 +380,7 @@ enum ScreenshotService {
 
         configuration.width = max(1, Int(Double(display.width) * scale))
         configuration.height = max(1, Int(Double(display.height) * scale))
-        configuration.showsCursor = false
+        configuration.showsCursor = SettingsStore.shared.showsCursor
 
         return try await SCScreenshotManager.captureImage(
             contentFilter: filter,
@@ -420,30 +420,11 @@ enum ScreenshotService {
     static func save(_ image: CGImage) throws -> URL {
         let config = AppConfig.shared
         let fileManager = FileManager.default
+        let directory = StorageLocation.directory()
+        let format = SettingsStore.shared.imageFormat
 
-        guard
-            let supportDirectory = fileManager.urls(
-                for: .applicationSupportDirectory,
-                in: .userDomainMask
-            ).first
-        else {
-            throw CaptureError.saveFailed
-        }
-
-        let directory =
-            supportDirectory
-            .appendingPathComponent(config.app.name, isDirectory: true)
-            .appendingPathComponent(
-                config.storage.directoryName,
-                isDirectory: true
-            )
-
-        // override directory here with the directory being identified by the user in settings
         do {
-            try fileManager.createDirectory(
-                at: directory,
-                withIntermediateDirectories: true
-            )
+            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         } catch {
             throw CaptureError.saveFailed
         }
@@ -455,23 +436,10 @@ enum ScreenshotService {
         let uniqueSuffix = UUID().uuidString.prefix(8)
 
         let fileName =
-            "\(config.storage.fileNamePrefix)-\(timestamp)-\(uniqueSuffix).\(config.storage.imageExtension)"
+            "\(config.storage.fileNamePrefix)-\(timestamp)-\(uniqueSuffix).\(format.fileExtension)"
         let destinationURL = directory.appendingPathComponent(fileName)
 
-        guard
-            let destination = CGImageDestinationCreateWithURL(
-                destinationURL as CFURL,
-                UTType.png.identifier as CFString,
-                1,
-                nil
-            )
-        else {
-            throw CaptureError.saveFailed
-        }
-
-        CGImageDestinationAddImage(destination, image, nil)
-
-        guard CGImageDestinationFinalize(destination) else {
+        guard format.write(image, to: destinationURL) else {
             throw CaptureError.saveFailed
         }
 

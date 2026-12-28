@@ -2,29 +2,9 @@ import Foundation
 
 enum ScreenshotLibraryService {
     static func loadScreenshots() throws -> [ScreenshotRecord] {
-        let config = AppConfig.shared
         let fileManager = FileManager.default
 
-        guard
-            let supportDirectory = fileManager.urls(
-                for: .applicationSupportDirectory,
-                in: .userDomainMask
-            ).first
-        else {
-            throw LibraryError.directoryUnavailable
-        }
-
-        let directory =
-            supportDirectory
-            .appendingPathComponent(
-                config.app.name,
-                isDirectory: true
-            )
-            .appendingPathComponent(
-                config.storage.directoryName,
-                isDirectory: true
-            )
-        // override directory here with the directory being identified by the user in settings
+        let directory = StorageLocation.directory()
         guard fileManager.fileExists(atPath: directory.path) else {
             return []
         }
@@ -42,10 +22,7 @@ enum ScreenshotLibraryService {
         let screenshots = try fileURLs.compactMap {
             url -> ScreenshotRecord? in
 
-            guard
-                url.pathExtension.lowercased()
-                    == config.storage.imageExtension.lowercased()
-            else {
+            guard ImageFormat.libraryExtensions.contains(url.pathExtension.lowercased()) else {
                 return nil
             }
 

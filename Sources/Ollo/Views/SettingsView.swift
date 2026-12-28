@@ -13,11 +13,19 @@ struct SettingsView: View {
     @State private var approvedPrograms = ConsentStore.shared.allowed
     @State private var extraBlocked = SettingsStore.shared.extraBlockedApps
     @State private var newBlockedApp = ""
+    @State private var format = SettingsStore.shared.imageFormat
+    @State private var showsCursor = SettingsStore.shared.showsCursor
+    @State private var launchAtLogin = LoginItem.isEnabled
+    @State private var folderPath = StorageLocation.directory().path
     @State private var focus: Row = .quality
     @FocusState private var fieldFocused: Bool
 
     private enum Row: Hashable {
         case quality
+        case format
+        case cursor
+        case folder
+        case login
         case program(String)
         case blocked(String)
         case addBlocked
@@ -31,7 +39,7 @@ struct SettingsView: View {
     }
 
     private var rows: [Row] {
-        [.quality]
+        [.quality, .format, .cursor, .folder, .login]
             + approvedPrograms.map(Row.program)
             + extraBlocked.map(Row.blocked)
             + [.addBlocked, .activityLog]
@@ -46,6 +54,13 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 20) {
                         section(config.captureHeading) {
                             qualityRow
+                            formatRow
+                            toggleRow(.cursor, label: config.cursorLabel, isOn: showsCursor)
+                            folderRow
+                        }
+
+                        section(config.generalHeading) {
+                            toggleRow(.login, label: config.loginLabel, isOn: launchAtLogin)
                         }
 
                         section(config.aiAccessHeading) {
@@ -98,6 +113,12 @@ struct SettingsView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .onChange(of: quality) { _, newValue in
             SettingsStore.shared.captureQuality = newValue
+        }
+        .onChange(of: format) { _, newValue in
+            SettingsStore.shared.imageFormat = newValue
+        }
+        .onChange(of: showsCursor) { _, newValue in
+            SettingsStore.shared.showsCursor = newValue
         }
         .onChange(of: isEditing) { _, editing in
             fieldFocused = editing
@@ -241,6 +262,85 @@ struct SettingsView: View {
         }
     }
 
+    private var formatRow: some View {
+        rowBox(.format) {
+            Text(config.formatLabel)
+                .font(.system(size: 13, weight: .medium))
+
+            Spacer(minLength: 8)
+
+            HStack(spacing: 4) {
+                ForEach(ImageFormat.allCases) { option in
+                    Button {
+                        format = option
+                        focus = .format
+                    } label: {
+                        chipLabel(option.fileExtension.uppercased(), selected: format == option)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private func toggleRow(_ row: Row, label: String, isOn: Bool) -> some View {
+        rowBox(row) {
+            Text(label)
+                .font(.system(size: 13, weight: .medium))
+
+            Spacer(minLength: 8)
+
+            HStack(spacing: 4) {
+                ForEach([false, true], id: \.self) { value in
+                    Button {
+                        focus = row
+                        setToggle(row, value)
+                    } label: {
+                        chipLabel(value ? config.on : config.off, selected: isOn == value)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private var folderRow: some View {
+        rowBox(.folder) {
+            Text(config.folderLabel)
+                .font(.system(size: 13, weight: .medium))
+
+            Spacer(minLength: 8)
+
+            Text(StorageLocation.isCustom() ? displayPath(folderPath) : config.folderDefault)
+                .font(.system(size: 11))
+                .foregroundStyle(.white.opacity(0.5))
+                .lineLimit(1)
+                .truncationMode(.head)
+
+            if focus == .folder {
+                Text("↵ \(config.folderChoose)" + (StorageLocation.isCustom() ? "   \(config.folderReset)" : ""))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(accent)
+            }
+        }
+    }
+
+    private func chipLabel(_ text: String, selected: Bool) -> some View {
+        Text(text)
+            .font(.system(size: 11, weight: .semibold))
+            .padding(.horizontal, 10)
+            .frame(height: 24)
+            .background(
+                selected ? Color(red: 0.45, green: 0.42, blue: 0.93) : Color.white.opacity(0.06),
+                in: RoundedRectangle(cornerRadius: 7)
+            )
+            .foregroundStyle(selected ? .white : .white.opacity(0.6))
+    }
+
+    private func displayPath(_ path: String) -> String {
+        path.replacingOccurrences(of: NSHomeDirectory(), with: "~")
+    }
+
     private var addBlockedRow: some View {
         rowBox(.addBlocked) {
             if isEditing {
@@ -280,11 +380,11 @@ struct SettingsView: View {
         case controls.directionDown:
             moveFocus(1)
 
-        case controls.directionLeft where focus == .quality:
-            changeQuality(-1)
+        case controls.directionLeft:
+            change(-1)
 
-        case controls.directionRight where focus == .quality:
-            changeQuality(1)
+        case controls.directionRight:
+            change(1)
 
         default:
             break
@@ -302,6 +402,50 @@ struct SettingsView: View {
         focus = all[min(max(index + offset, 0), all.count - 1)]
     }
 
+    /// ← and → on the focused row.
+    private func change(_ offset: Int) {
+        switch focus {
+        case .quality: changeQuality(offset)
+        case .format: format = offset < 0 ? .png : .jpeg
+        case .cursor: setToggle(.cursor, offset > 0)
+        case .login: setToggle(.login, offset > 0)
+        case .folder:
+            if offset < 0 { resetFolder() }
+        default: break
+        }
+    }
+
+    private func setToggle(_ row: Row, _ value: Bool) {
+        switch row {
+        case .cursor:
+            showsCursor = value
+        case .login:
+            LoginItem.set(value)
+            launchAtLogin = LoginItem.isEnabled  // what the system actually says
+        default: break
+        }
+    }
+
+    private func resetFolder() {
+        SettingsStore.shared.screenshotFolder = nil
+        folderPath = StorageLocation.directory().path
+    }
+
+    private func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = config.folderPrompt
+        panel.directoryURL = StorageLocation.directory()
+
+        if panel.runModal() == .OK, let url = panel.url {
+            SettingsStore.shared.screenshotFolder = url.path
+            folderPath = StorageLocation.directory().path
+        }
+    }
+
     private func changeQuality(_ offset: Int) {
         let all = CaptureQuality.allCases
         guard let index = all.firstIndex(of: quality) else { return }
@@ -315,7 +459,19 @@ struct SettingsView: View {
         let index = rows.firstIndex(of: row) ?? 0
 
         switch row {
-        case .quality:
+        case .quality, .format:
+            return
+
+        case .cursor:
+            setToggle(.cursor, !showsCursor)
+            return
+
+        case .login:
+            setToggle(.login, !launchAtLogin)
+            return
+
+        case .folder:
+            chooseFolder()
             return
 
         case .program(let program):
