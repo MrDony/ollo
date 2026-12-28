@@ -64,4 +64,18 @@ struct DisplayGeometryTests {
     func empty() {
         #expect(index(of: main, in: []) == nil)
     }
+
+    @Test("A window is centered exactly, also on a display left of the main one")
+    func centering() {
+        let size = CGSize(width: 760, height: 620)
+
+        #expect(
+            DisplayGeometry.centeredOrigin(
+                for: size, in: CGRect(x: 0, y: 0, width: 1710, height: 1112))
+                == CGPoint(x: 475, y: 246))
+        #expect(
+            DisplayGeometry.centeredOrigin(
+                for: size, in: CGRect(x: -1920, y: 100, width: 1920, height: 1080))
+                == CGPoint(x: -1340, y: 330))
+    }
 }

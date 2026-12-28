@@ -2,6 +2,14 @@
 import CoreGraphics
 
 enum DisplayGeometry {
+    /// The origin that puts a window of `size` in the exact middle of `display`.
+    /// (`NSWindow.center()` puts it above the middle.)
+    static func centeredOrigin(for size: CGSize, in display: CGRect) -> CGPoint {
+        CGPoint(
+            x: (display.midX - size.width / 2).rounded(),
+            y: (display.midY - size.height / 2).rounded())
+    }
+
     /// Index of the display frame that overlaps `frame` the most.
     /// Used to decide which display "contains" the Ollo panel, which can be
     /// dragged across displays. Returns nil if `frame` overlaps none of them.

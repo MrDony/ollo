@@ -470,7 +470,6 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
         panel.setContentSize(
             NSSize(
                 width: AppConfig.shared.window.minWidth, height: AppConfig.shared.window.minHeight))
-        panel.center()
         panel.orderOut(nil)
 
         olloPanel = panel
@@ -623,6 +622,17 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Middle of the screen the pointer is on: that is where the user is working.
+    private func center(_ panel: NSPanel) {
+        let pointer = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { $0.frame.contains(pointer) } ?? NSScreen.main
+
+        guard let screen else { return }
+
+        panel.setFrameOrigin(
+            DisplayGeometry.centeredOrigin(for: panel.frame.size, in: screen.frame))
+    }
+
     private func showOllo(_ panel: OlloPanel) {
         guard !isShowingOllo else { return }
 
@@ -645,7 +655,7 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
         panel.setContentSize(
             NSSize(
                 width: AppConfig.shared.window.minWidth, height: AppConfig.shared.window.minHeight))
-        panel.center()
+        center(panel)
 
         panel.makeKeyAndOrderFront(nil)
         panel.orderFrontRegardless()
