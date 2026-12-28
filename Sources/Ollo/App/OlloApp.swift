@@ -505,6 +505,16 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
 
             if recorded { return nil }
 
+            // 1–4 pick a launcher card, unless something is being typed.
+            if event.modifierFlags.intersection([.command, .option, .control]).isEmpty,
+                !(NSApp.keyWindow?.firstResponder is NSTextView),
+                let digit = event.charactersIgnoringModifiers,
+                let action = CaptureAction.allCases.first(where: { $0.shortcut == digit })
+            {
+                NotificationCenter.default.post(name: .olloPickAction, object: action)
+                return nil
+            }
+
             let direction: String
 
             switch event.keyCode {
@@ -642,8 +652,6 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
 
         installNavigationKeyMonitor()
         installOutsideClickMonitor()
-
-        NotificationCenter.default.post(name: .olloLauncherShown, object: nil)
 
         print("Ollo (OlloApp.swift): Panel shown; registering temporary shortcuts.")
 
@@ -783,9 +791,6 @@ extension Notification.Name {
     static let olloStartRegionSelection =
         Notification.Name("ollo.startRegionSelection")
 
-    static let olloLauncherShown =
-        Notification.Name("ollo.launcherShown")
-
     static let olloOpenSettings =
         Notification.Name("ollo.openSettings")
 
@@ -807,6 +812,9 @@ extension Notification.Name {
 
     static let olloLeaveForOtherApp =
         Notification.Name("ollo.leaveForOtherApp")
+
+    static let olloPickAction =
+        Notification.Name("ollo.pickAction")
 
     static let olloRegionSelected =
         Notification.Name("ollo.regionSelected")

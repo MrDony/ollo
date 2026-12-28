@@ -129,20 +129,19 @@ def neutral_front():
 
 
 def open_clean():
-    """Open the launcher with an empty search box. The launcher remembers its last search
-    and selected card, so tests must not rely on where it was left."""
-    u("open", "key", "a", "cmd", "key", "delete")
+    """Open the launcher. Cards are picked by number, so the selected one does not matter."""
+    u("open")
 
 
-def choose(card_search):
-    """Pick a card by typing part of its name, which leaves exactly one card."""
-    u("type", card_search, "key", "return")
+def choose(number):
+    """Pick a launcher card: 1 window, 2 this screen, 3 other displays, 4 region."""
+    u("key", number)
 
 
 def region_overlay():
     """Open the launcher and start region selection with the keyboard."""
     open_clean()
-    choose("region")
+    choose("4")
     time.sleep(0.8)
 
 
@@ -188,6 +187,10 @@ def main():
         for key in ("screenshotFolder", "imageFormat", "extraBlockedApps",
                     "shortcut.openOllo", "shortcut.captureScreen"):
             defaults("delete", DOMAIN, key)
+
+        # Copy Mode off, switched in the app itself because it holds its own copy.
+        if defaults("read", DOMAIN, "copyModeEnabled") == "1":
+            u("open", "key", "c", "cmd", "wait", 0.3, "key", "escape", "wait", 0.5)
 
         # ---- opening and closing
         u("open")
@@ -334,7 +337,7 @@ def main():
         u("key", "c", "cmd")
         time.sleep(0.3)
         check("Command-C turns Copy Mode on", defaults("read", DOMAIN, "copyModeEnabled") == "1")
-        choose("this screen")
+        choose("2")
         files = wait_for_new_files(before)
         created += files
         info = subprocess.run(["osascript", "-e", "clipboard info"], capture_output=True, text=True).stdout
@@ -346,13 +349,12 @@ def main():
 
         # ---- the pickers and the library
         open_clean()
-        choose("window")
+        choose("1")
         time.sleep(2.0)
         shot("window_picker")
         check("Return on Window opens the picker", front() == "dev.ollo.Ollo")
         u("key", "escape", "wait", 0.3)
-        u("key", "a", "cmd", "key", "delete")
-        choose("displays")
+        choose("3")
         time.sleep(1.5)
         shot("display_picker")
         u("key", "escape", "wait", 0.3)
@@ -412,6 +414,11 @@ def main():
     finally:
         close_launcher()
         restore_settings(original)
+        if original.get("copyModeEnabled"):
+            # The running app still has it off; restart so it matches the setting again.
+            subprocess.run(["pkill", "-x", "Ollo"])
+            time.sleep(1)
+            subprocess.run(["open", "-g", f"{HOME}/Applications/Ollo.app"])
         subprocess.run(["pbcopy"], input=clipboard, text=True)
         for path in created:
             try:

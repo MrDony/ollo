@@ -52,7 +52,7 @@ struct CaptureActionCard: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 5)
-        .frame(maxWidth: .infinity, minHeight: 132, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 184, alignment: .leading)
         .background {
             RoundedRectangle(cornerRadius: 16)
                 .fill(Color.white.opacity(0.035))  // base layer never changes

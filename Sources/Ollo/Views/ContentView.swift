@@ -3,15 +3,7 @@
 import AppKit
 import SwiftUI
 
-private struct DemoCapture: Identifiable {
-    let id = UUID()
-    let title: String
-    let subtitle: String
-    let symbol: String
-}
-
 struct ContentView: View {
-    @State private var searchQuery = ""
     @State private var showingLibrary = false
     @State private var showingSettings = false
     @State private var libraryEditing = false
@@ -23,39 +15,11 @@ struct ContentView: View {
     @State private var showingDisplayPicker = false
     @State private var copyModeEnabled = SettingsStore.shared.copyModeEnabled
     @FocusState private var focusedAction: CaptureAction?
-    @FocusState private var searchFocused: Bool
 
     private let columns = [
         GridItem(.flexible(), spacing: 12),
         GridItem(.flexible(), spacing: 12),
     ]
-
-    private let demoCaptures = [
-        DemoCapture(
-            title: "Login page",
-            subtitle: "Today · Example capture",
-            symbol: "rectangle.inset.filled"
-        ),
-        DemoCapture(
-            title: "Dashboard",
-            subtitle: "Today · Example capture",
-            symbol: "chart.bar.xaxis"
-        ),
-        DemoCapture(
-            title: "Research notes",
-            subtitle: "Yesterday · Example capture",
-            symbol: "doc.text"
-        ),
-    ]
-
-    private var filteredActions: [CaptureAction] {
-        guard !searchQuery.isEmpty else { return CaptureAction.allCases }
-
-        return CaptureAction.allCases.filter {
-            $0.title.localizedCaseInsensitiveContains(searchQuery)
-                || $0.subtitle.localizedCaseInsensitiveContains(searchQuery)
-        }
-    }
 
     // MARK: - Body
     var body: some View {
@@ -73,7 +37,6 @@ struct ContentView: View {
                 displayPickerView
             } else {
                 launcherView
-                    .onAppear(perform: focusSearch)
             }
 
             Spacer(minLength: 20)
@@ -140,10 +103,7 @@ struct ContentView: View {
                 return
             }
 
-            guard !showingLibrary,
-                !showingSettings,
-                filteredActions.contains(selectedAction)
-            else {
+            guard !showingLibrary, !showingSettings else {
                 return
             }
 
@@ -183,15 +143,6 @@ struct ContentView: View {
                 "Ollo (ContentView.swift): notifcation for olloOpenScreenshotsLibrary")
             withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
                 showingLibrary = true
-                searchQuery = ""
-            }
-        }
-        .onReceive(
-            NotificationCenter.default.publisher(for: .olloLauncherShown)
-        ) { _ in
-            // The launcher can be reopened on any screen; typing should always search.
-            if !showingLibrary && !showingSettings && !showingWindowPicker && !showingDisplayPicker {
-                focusSearch()
             }
         }
         .onReceive(
@@ -242,19 +193,11 @@ struct ContentView: View {
         .onChange(of: copyModeEnabled) { _, enabled in
             SettingsStore.shared.copyModeEnabled = enabled
         }
-        .onChange(of: searchQuery) { _, _ in
-            let actions = filteredActions
-
-            if !actions.contains(selectedAction), let first = actions.first {
-                selectedAction = first
-            }
-        }
         .onKeyPress(.return) {
             guard !showingLibrary,
                 !showingSettings,
                 !showingWindowPicker,
-                !showingDisplayPicker,
-                filteredActions.contains(selectedAction)
+                !showingDisplayPicker
             else {
                 return .ignored
             }
@@ -296,24 +239,8 @@ struct ContentView: View {
 
     private var launcherView: some View {
         VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundStyle(.white.opacity(0.42))
-
-                TextField("Search capture actions…", text: $searchQuery)
-                    .focused($searchFocused)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 14))
-            }
-            .padding(14)
-            .background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 13))
-            .overlay {
-                RoundedRectangle(cornerRadius: 13)
-                    .stroke(.white.opacity(0.07), lineWidth: 1)
-            }
-
             LazyVGrid(columns: columns, spacing: 12) {
-                ForEach(filteredActions) { action in
+                ForEach(CaptureAction.allCases) { action in
                     CaptureActionCard(
                         action: action,
                         isSelected: selectedAction == action,
@@ -323,10 +250,6 @@ struct ContentView: View {
                         }
                     )
                     .focused($focusedAction, equals: action)
-                    .keyboardShortcut(
-                        KeyEquivalent(Character(action.shortcut)),
-                        modifiers: []
-                    )
                     .onHover { hovering in
                         if hovering {
                             withAnimation(.easeOut(duration: 0.12)) {
@@ -336,7 +259,10 @@ struct ContentView: View {
                     }
                 }
             }
-            .animation(.spring(response: 0.28, dampingFraction: 0.82), value: searchQuery)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .olloPickAction)) { note in
+            guard let action = note.object as? CaptureAction else { return }
+            perform(action)
         }
     }
 
@@ -471,7 +397,6 @@ struct ContentView: View {
                 withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
                     showingSettings = false
                     showingLibrary.toggle()
-                    searchQuery = ""
                 }
             } label: {
                 HStack(spacing: 8) {  // Explicitly groups and spaces the elements
@@ -566,8 +491,8 @@ struct ContentView: View {
     // MARK: - local helpers
 
     private func moveSelection(_ direction: MoveCommandDirection) {
-        let actions = filteredActions
-        guard !actions.isEmpty, !showingLibrary, !showingSettings else { return }
+        let actions = CaptureAction.allCases
+        guard !showingLibrary, !showingSettings else { return }
 
         let currentIndex = actions.firstIndex(of: selectedAction) ?? 0
         let columns = 2
@@ -598,14 +523,6 @@ struct ContentView: View {
         }
     }
 
-    /// A launcher should always be ready to type into. The field is rebuilt whenever the
-    /// home screen comes back (from Settings, the library, a picker), so ask for focus again.
-    private func focusSearch() {
-        DispatchQueue.main.async {
-            searchFocused = true
-        }
-    }
-
     private func goBackIfRequired() {
         print(
             "Ollo (ContentView.swift): goBackIfRequired called with showingWindowPicker:\(showingWindowPicker) showingLibrary:\(showingLibrary)"
@@ -627,7 +544,6 @@ struct ContentView: View {
             libraryEditing = false
             withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
                 showingLibrary = false
-                searchQuery = ""
             }
             return
         }
@@ -642,12 +558,6 @@ struct ContentView: View {
                 showingDisplayPicker = false
             }
             return
-        }
-
-        if !showingLibrary && !showingWindowPicker && searchQuery.count > 0 {
-            searchQuery = String(searchQuery.dropLast())
-        } else if searchQuery.count == 0 {
-            // maybe close ollo at this point?
         }
     }
 
