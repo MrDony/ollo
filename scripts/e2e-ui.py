@@ -22,6 +22,8 @@ import re
 import subprocess
 import sys
 import time
+import struct
+import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOME = os.path.expanduser("~")
@@ -83,6 +85,20 @@ def library():
 def pixels(path):
     out = subprocess.run(["sips", "-g", "pixelWidth", "-g", "pixelHeight", path], capture_output=True, text=True).stdout
     return int(re.search(r"pixelWidth: (\d+)", out).group(1)), int(re.search(r"pixelHeight: (\d+)", out).group(1))
+
+
+def write_png(path, width=800, height=500):
+    """A plain grey picture for the editor and library checks."""
+    rows = b"".join(b"\x00" + bytes((235, 235, 235)) * width for _ in range(height))
+
+    def chunk(kind, data):
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+                + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 
 
 def check(name, condition, detail=""):
@@ -321,6 +337,36 @@ def main():
         u("key", "down", "key", "down", "key", "up", "wait", 0.3)
         shot("library_navigated")
         check("the library opens and stays responsive", front() == "dev.ollo.Ollo")
+        u("key", "escape", "key", "escape")
+        time.sleep(0.4)
+
+        # ---- editor, rename and trash, on a picture made for this test
+        sample = f"{LIB}/zz-e2e.png"
+        edited = f"{LIB}/zz-e2e edited.png"
+        renamed = f"{LIB}/zz-e2e-renamed.png"
+        write_png(sample)
+        created += [sample, edited, renamed]
+
+        u("open", "key", "r", "cmd", "wait", 1.5, "key", "e", "cmd", "wait", 1.5)
+        u("drag", 500, 320, 700, 450, "wait", 0.3, "key", "s", "cmd", "wait", 1.5)
+        check("Command-S in the editor saves a copy", os.path.exists(edited))
+        check("the original is left alone", os.path.exists(sample) and pixels(sample) == (800, 500))
+        u("key", "escape", "wait", 0.8)
+
+        # The edit is newer, so remove it: the sample must be the selected (newest) file.
+        if os.path.exists(edited):
+            os.remove(edited)
+
+        close_launcher()
+        u("open", "key", "r", "cmd", "wait", 1.5)
+        u("key", "n", "cmd", "wait", 0.5, "key", "a", "cmd", "type", "zz-e2e-renamed", "key", "return", "wait", 0.8)
+        was_ours = os.path.exists(renamed) and not os.path.exists(sample)
+        check("Command-N renames the selected screenshot", was_ours)
+
+        # Only trash once the rename proved that the test's own file is selected.
+        if was_ours:
+            u("key", "delete", "cmd", "wait", 1.0)
+            check("Command-Delete moves it to the Trash", not os.path.exists(renamed))
         u("key", "escape", "key", "escape")
         time.sleep(0.4)
 

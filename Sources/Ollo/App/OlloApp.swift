@@ -357,6 +357,19 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
                     object: nil
                 )
                 return nil
+            case 17 where event.modifierFlags.contains(.command):
+                NotificationCenter.default.post(name: .olloCopySelectedText, object: nil)
+                return nil
+            // ⌘= / ⌘- / ⌘0 zoom the library preview.
+            case 24 where event.modifierFlags.contains(.command):
+                NotificationCenter.default.post(name: .olloZoomPreview, object: 1)
+                return nil
+            case 27 where event.modifierFlags.contains(.command):
+                NotificationCenter.default.post(name: .olloZoomPreview, object: -1)
+                return nil
+            case 29 where event.modifierFlags.contains(.command):
+                NotificationCenter.default.post(name: .olloZoomPreview, object: 0)
+                return nil
             case 14 where event.modifierFlags.contains(.command):
                 NotificationCenter.default.post(
                     name: .olloEditSelectedScreenshot,
@@ -568,6 +581,12 @@ extension Notification.Name {
 
     static let olloRenameSelectedScreenshot =
         Notification.Name("ollo.renameSelectedScreenshot")
+
+    static let olloCopySelectedText =
+        Notification.Name("ollo.copySelectedText")
+
+    static let olloZoomPreview =
+        Notification.Name("ollo.zoomPreview")
 
     static let olloOpenEditor =
         Notification.Name("ollo.openEditor")

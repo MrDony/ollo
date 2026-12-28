@@ -6,6 +6,11 @@ struct ScreenshotLibraryView: View {
     @Binding var isEditing: Bool
     @State private var renameText = ""
     @State private var problem: String?
+    /// Text recognised in each screenshot, filled in as the index catches up.
+    @State private var texts: [URL: String] = [:]
+    @State private var unread = 0
+    /// Preview magnification; 1 fits the panel.
+    @State private var zoom: CGFloat = 1
     @FocusState private var renameFocused: Bool
     @State private var screenshots: [ScreenshotRecord] = []
     @State private var selectedScreenshot: ScreenshotRecord?
@@ -18,33 +23,48 @@ struct ScreenshotLibraryView: View {
         AppConfig.shared.library
     }
 
-    /// Only the first `pageLimit` matches are built; the list grows on scroll.
-    private var pagedScreenshots: [ScreenshotRecord] {
-        Array(filteredScreenshots.prefix(pageLimit))
+    /// Matches by name or text, with edited copies under their originals.
+    private var visibleItems: [LibraryList.Item] {
+        LibraryList.arranged(
+            screenshots.filter {
+                LibraryList.matches($0, query: searchQuery, text: texts[$0.url])
+            })
     }
 
-    private var groupedScreenshots: [(date: Date, screenshots: [ScreenshotRecord])] {
+    /// Only the first `pageLimit` matches are built; the list grows on scroll.
+    private var pagedItems: [LibraryList.Item] {
+        Array(visibleItems.prefix(pageLimit))
+    }
+
+    private var groupedScreenshots: [(date: Date, items: [LibraryList.Item])] {
         let calendar = Calendar.current
+        let groups = Dictionary(grouping: pagedItems) { calendar.startOfDay(for: $0.sectionDate) }
 
-        let groups = Dictionary(grouping: pagedScreenshots) {
-            calendar.startOfDay(for: $0.date)
-        }
-
-        return
-            groups
-            .map { (date: $0.key, screenshots: $0.value) }
+        return groups
+            .map { (date: $0.key, items: $0.value) }
             .sorted { $0.date > $1.date }
     }
 
-    private var filteredScreenshots: [ScreenshotRecord] {
-        guard !searchQuery.isEmpty else { return screenshots }
+    /// Reads the text of screenshots not yet indexed, newest first. Leaving the library stops it.
+    private func indexText() async {
+        let urls = screenshots.map(\.url)
+        let known = await TextIndex.shared.known(for: urls)
+        texts = known
 
-        return screenshots.filter {
-            $0.fileName.localizedCaseInsensitiveContains(searchQuery)
+        let missing = urls.filter { known[$0] == nil }
+        unread = missing.count
+
+        for (count, url) in missing.enumerated() {
+            if Task.isCancelled { break }
+            if let text = await TextIndex.shared.text(for: url) { texts[url] = text }
+            unread = missing.count - count - 1
+            if (count + 1).isMultiple(of: 20) { await TextIndex.shared.save(keeping: urls) }
         }
+
+        await TextIndex.shared.save(keeping: urls)
     }
 
-    var body: some View {
+    private var content: some View {
         VStack(spacing: 0) {
             header
 
@@ -93,11 +113,27 @@ struct ScreenshotLibraryView: View {
                 selectedScreenshot.url
             ])
         }
+    }
+
+    var body: some View {
+        content
         .onReceive(
             NotificationCenter.default.publisher(for: .olloScreenshotSaved)
         ) { _ in
             Task { await reloadScreenshots() }
         }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .olloCopySelectedText)
+        ) { _ in copyText() }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .olloZoomPreview)
+        ) { note in
+            guard let step = note.object as? Int else { return }
+            zoom = step == 0 ? 1 : min(4, max(1, step > 0 ? zoom * 2 : zoom / 2))
+        }
+        .onChange(of: selectedScreenshot?.id) { _, _ in zoom = 1 }
+        // Restarts when files are added, removed or renamed.
+        .task(id: screenshots.map(\.id)) { await indexText() }
         .onReceive(
             NotificationCenter.default.publisher(for: .olloTrashSelectedScreenshot)
         ) { _ in trashSelected() }
@@ -154,14 +190,17 @@ struct ScreenshotLibraryView: View {
                 Text(config.title)
                     .font(.title2.bold())
 
-                Text("\(screenshots.count) screenshots")
+                Text(
+                    "\(screenshots.count) screenshots"
+                        + (unread > 0 ? " · reading text, \(unread) left" : "")
+                )
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
             Spacer()
 
-            TextField("⌘ F", text: $searchQuery)
+            TextField("⌘ F  name or text", text: $searchQuery)
                 .textFieldStyle(.plain)
                 .focused($isSearchFocused)
                 .padding(8)
@@ -179,10 +218,10 @@ struct ScreenshotLibraryView: View {
             List(selection: selectedScreenshotID) {
                 ForEach(groupedScreenshots, id: \.date) { group in
                     Section {
-                        ForEach(group.screenshots) { screenshot in
-                            screenshotRow(screenshot)
-                                .tag(screenshot.id)
-                                .id(screenshot.id)
+                        ForEach(group.items) { item in
+                            screenshotRow(item.record, isEdit: item.isEdit)
+                                .tag(item.id)
+                                .id(item.id)
                         }
                     } header: {
                         Text(groupTitle(for: group.date))
@@ -202,7 +241,8 @@ struct ScreenshotLibraryView: View {
     }
 
     private func screenshotRow(
-        _ screenshot: ScreenshotRecord
+        _ screenshot: ScreenshotRecord,
+        isEdit: Bool
     ) -> some View {
         HStack(spacing: 10) {
             ThumbnailView(url: screenshot.url, maxPixel: 192)
@@ -215,18 +255,31 @@ struct ScreenshotLibraryView: View {
                     .font(.system(size: 11, weight: .medium))
                     .lineLimit(2)
 
-                Text(screenshot.date.formatted(date: .omitted, time: .shortened))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                Text(
+                    (isEdit ? "Edited · " : "")
+                        + screenshot.date.formatted(date: .omitted, time: .shortened)
+                )
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+
+                if let text = texts[screenshot.url],
+                    let snippet = LibraryList.snippet(in: text, matching: searchQuery)
+                {
+                    Text(snippet)
+                        .font(.caption2)
+                        .foregroundStyle(Color(red: 0.62, green: 0.57, blue: 1.0))
+                        .lineLimit(1)
+                }
             }
 
             Spacer(minLength: 0)
         }
         .padding(.vertical, 3)
+        .padding(.leading, isEdit ? 16 : 0)
         .contentShape(Rectangle())
         .onAppear {
             // Reaching the last loaded row grows the list by one page.
-            if screenshot.id == pagedScreenshots.last?.id {
+            if screenshot.id == pagedItems.last?.id {
                 pageLimit += config.pageSize
             }
         }
@@ -237,15 +290,7 @@ struct ScreenshotLibraryView: View {
     private var previewPanel: some View {
         VStack(spacing: 8) {
             if let selectedScreenshot {
-                // Decoded at preview size, not full resolution; Copy still uses the file.
-                ThumbnailView(
-                    url: selectedScreenshot.url,
-                    maxPixel: 1600,
-                    contentMode: .fit
-                )
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(.black.opacity(0.15))
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                preview(selectedScreenshot)
 
                 screenshotDetails(selectedScreenshot)
 
@@ -283,6 +328,9 @@ struct ScreenshotLibraryView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
+                    Button { copyText() } label: {
+                        Text("⌘T Copy text").font(.caption).foregroundStyle(.secondary)
+                    }
                     Button { beginRename() } label: {
                         Text("⌘N Rename").font(.caption).foregroundStyle(.secondary)
                     }
@@ -299,6 +347,31 @@ struct ScreenshotLibraryView: View {
         }
         .padding(10)
         .animation(.easeInOut(duration: 0.15), value: selectedScreenshot?.id)
+    }
+
+    /// Fits the panel; ⌘+ magnifies, then scroll to look around.
+    private func preview(_ screenshot: ScreenshotRecord) -> some View {
+        GeometryReader { geo in
+            ScrollView(zoom > 1 ? [.horizontal, .vertical] : []) {
+                // Decoded at preview size unless magnified; Copy still uses the file.
+                ThumbnailView(
+                    url: screenshot.url,
+                    maxPixel: zoom > 1 ? 4096 : 1600,
+                    contentMode: .fit
+                )
+                .frame(width: geo.size.width * zoom, height: geo.size.height * zoom)
+            }
+        }
+        .background(.black.opacity(0.15))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay(alignment: .topTrailing) {
+            Text(zoom > 1 ? "\(Int(zoom))× · ⌘0 fit" : "⌘+ zoom")
+                .font(.caption2)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
+                .padding(6)
+        }
     }
 
     private func screenshotDetails(
@@ -396,6 +469,22 @@ struct ScreenshotLibraryView: View {
         }
     }
 
+    private func copyText() {
+        guard let current = selectedScreenshot else { return }
+        Task {
+            let text = await TextIndex.shared.text(for: current.url) ?? ""
+            guard !text.isEmpty else {
+                GeneralUtils.generateToast(
+                    title: "No text found", message: current.fileName, type: "info")
+                return
+            }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            GeneralUtils.generateToast(
+                title: "Text copied", message: current.fileName, type: "success")
+        }
+    }
+
     private func beginRename() {
         guard let selectedScreenshot, !isEditing else { return }
         renameText = selectedScreenshot.url.deletingPathExtension().lastPathComponent
@@ -457,7 +546,7 @@ struct ScreenshotLibraryView: View {
     }
 
     private func moveSelection(_ offset: Int) {
-        let visibleScreenshots = filteredScreenshots
+        let visibleScreenshots = visibleItems.map(\.record)
 
         guard !visibleScreenshots.isEmpty else {
             selectedScreenshot = nil

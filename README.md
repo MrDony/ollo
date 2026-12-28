@@ -96,14 +96,13 @@ Sources/Ollo/
 
 ## Roadmap
 
-- [ ] Capture a selected region of the screen.
-- [ ] Select and capture any connected display.
-- [ ] Build a screenshot library with previews and recent captures.
-- [ ] Add search and filtering.
-- [ ] Extract text from screenshots using Apple's Vision framework.
-- [ ] Add notes, tags, and project organization.
-- [ ] Support copying and exporting screenshots.
-- [ ] Package Ollo as a distributable macOS `.app`.
+Built: region capture, display and window capture, screenshot library with search, text search, editor, rename and Trash, settings, AI access (CLI and MCP), `Ollo.app` packaging.
+
+Not built yet:
+
+- [ ] Configurable shortcuts.
+- [ ] Tell minimized windows apart from windows on other desktops.
+- [ ] Notes, tags and project organisation.
 
 ## Development
 
@@ -169,6 +168,10 @@ In the library, press ⌘E on a screenshot. It opens in its own window:
 Drag a mark to move it; ⌫ deletes the selected one.
 
 The original file is never changed.
+
+## Library
+
+The search box (⌘F) matches file names and the text inside screenshots. Text is read on this Mac with Apple's Vision framework and kept in `~/Library/Application Support/Ollo/text-index.json`, readable only by you. ⌘T copies the selected screenshot's text. ⌘+, ⌘- and ⌘0 zoom the preview. Edited copies are listed under their original.
 
 In the library, ⌘N renames the selected screenshot and ⌘⌫ moves it to the Trash (never a permanent delete).
 
