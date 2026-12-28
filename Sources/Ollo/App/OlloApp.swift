@@ -683,15 +683,17 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
         ]
 
         NSApp.setActivationPolicy(.accessory)
-        NSApp.activate(ignoringOtherApps: true)
 
         // Restore the designed dimensions and center on every opening.
         panel.setContentSize(panelSize)
         center(panel)
         WaveState.shared.isRunning = true
 
-        panel.makeKeyAndOrderFront(nil)
+        // Shown before activating: activating with no window here makes macOS leave
+        // a full-screen app for the desktop.
         panel.orderFrontRegardless()
+        NSApp.activate(ignoringOtherApps: true)
+        panel.makeKeyAndOrderFront(nil)
 
         installNavigationKeyMonitor()
         installOutsideClickMonitor()

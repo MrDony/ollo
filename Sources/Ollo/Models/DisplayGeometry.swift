@@ -34,4 +34,10 @@ enum DisplayGeometry {
 
         return best?.index
     }
+
+    /// True for a window in full screen: as wide as a display and as tall, give or
+    /// take the menu bar and camera notch it sits under.
+    static func fillsDisplay(_ size: CGSize, displays: [CGSize]) -> Bool {
+        displays.contains { size.width == $0.width && size.height >= $0.height - 40 }
+    }
 }

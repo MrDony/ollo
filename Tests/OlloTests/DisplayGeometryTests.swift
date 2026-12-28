@@ -78,4 +78,17 @@ struct DisplayGeometryTests {
                 for: size, in: CGRect(x: -1920, y: 100, width: 1920, height: 1080))
                 == CGPoint(x: -1340, y: 330))
     }
+
+    @Test func tellsFullScreenWindowsFromSmallerOnes() {
+        let displays = [CGSize(width: 1710, height: 1112), CGSize(width: 1920, height: 1080)]
+        func fills(_ width: Double, _ height: Double) -> Bool {
+            DisplayGeometry.fillsDisplay(CGSize(width: width, height: height), displays: displays)
+        }
+
+        #expect(fills(1710, 1112))
+        #expect(fills(1710, 1073))  // below the notch
+        #expect(fills(1920, 1080))
+        #expect(!fills(1710, 1035))
+        #expect(!fills(1291, 1112))
+    }
 }

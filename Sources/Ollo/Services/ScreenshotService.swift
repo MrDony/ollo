@@ -196,7 +196,13 @@ enum ScreenshotService {
                         window.title?
                         .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 
-                    guard window.windowLayer == 0, !title.isEmpty else {
+                    // A full-screen video is often an untitled window on a
+                    // Space of its own, so size keeps it in the list.
+                    guard window.windowLayer == 0,
+                        !title.isEmpty
+                            || DisplayGeometry.fillsDisplay(
+                                window.frame.size, displays: content.displays.map(\.frame.size))
+                    else {
                         return false
                     }
                 }
