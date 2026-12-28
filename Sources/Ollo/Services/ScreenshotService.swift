@@ -246,12 +246,31 @@ enum ScreenshotService {
         configuration.height = max(1, size.height)
         configuration.showsCursor = SettingsStore.shared.showsCursor
 
-        let image = try await SCScreenshotManager.captureImage(
-            contentFilter: filter,
-            configuration: configuration
-        )
+        return try await image(
+            of: window, filter: filter, configuration: configuration)
+    }
 
-        return image
+    /// ScreenCaptureKit first; the older call for a window it refuses.
+    @MainActor
+    private static func image(
+        of window: SCWindow,
+        filter: SCContentFilter,
+        configuration: SCStreamConfiguration
+    ) async throws -> CGImage {
+        do {
+            return try await SCScreenshotManager.captureImage(
+                contentFilter: filter,
+                configuration: configuration
+            )
+        } catch {
+            guard let fallback = LegacyWindowCapture.image(of: window.windowID) else {
+                throw error
+            }
+
+            // To the size that was asked of ScreenCaptureKit.
+            return ImageResizer.downscale(
+                fallback, maxDimension: max(configuration.width, configuration.height))
+        }
     }
 
     @MainActor
@@ -282,10 +301,8 @@ enum ScreenshotService {
         configuration.height = max(1, Int(window.frame.height * scale))
         configuration.showsCursor = SettingsStore.shared.showsCursor
 
-        return try await SCScreenshotManager.captureImage(
-            contentFilter: filter,
-            configuration: configuration
-        )
+        return try await image(
+            of: window, filter: filter, configuration: configuration)
     }
 
 

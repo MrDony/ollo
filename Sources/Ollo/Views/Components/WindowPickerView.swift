@@ -9,6 +9,8 @@ struct WindowPickerView: View {
 
     @State private var windows: [WindowCaptureOption] = []
     @State private var thumbnails: [CGWindowID: CGImage] = [:]
+    /// Windows macOS gave no preview of; they can still be tried.
+    @State private var withoutPreview: Set<CGWindowID> = []
     @State private var selectedWindowID: CGWindowID?
     @State private var isLoading = true
     @State private var isCapturing = false
@@ -131,6 +133,10 @@ struct WindowPickerView: View {
                             .resizable()
                             .aspectRatio(contentMode: .fit)
                             .padding(6)
+                    } else if withoutPreview.contains(option.id) {
+                        Image(systemName: "macwindow")
+                            .font(.system(size: 26))
+                            .foregroundStyle(Theme.muted)
                     } else {
                             ProgressView()
                                 .controlSize(.small)
@@ -200,6 +206,7 @@ struct WindowPickerView: View {
 
                     thumbnails[option.id] = image
                 } catch {
+                    withoutPreview.insert(option.id)
                     print(
                         "Ollo (WindowPickerView.swift): Thumbnail failed for \(option.title): \(error)"
                     )
