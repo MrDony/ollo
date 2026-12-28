@@ -80,6 +80,9 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
         ) { [weak self] note in
             guard let url = note.object as? URL else { return }
             MainActor.assumeIsolated {
+                if let previous = self?.previousApp {
+                    EditorWindowController.shared.returnTo = previous
+                }
                 self?.dismissOllo(restoreFocus: false)
                 EditorWindowController.shared.open(url: url)
             }

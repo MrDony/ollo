@@ -363,6 +363,8 @@ struct ScreenshotLibraryView: View {
                 )
                 .frame(width: geo.size.width * zoom, height: geo.size.height * zoom)
             }
+            // Magnify the middle of the picture, not its top left corner.
+            .defaultScrollAnchor(.center)
         }
         .background(.black.opacity(0.15))
         .clipShape(RoundedRectangle(cornerRadius: 10))

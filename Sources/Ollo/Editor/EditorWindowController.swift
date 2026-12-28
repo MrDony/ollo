@@ -8,6 +8,8 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
     static let shared = EditorWindowController()
 
     private var windows: [URL: NSWindow] = [:]
+    /// Where focus goes when the last editor window closes.
+    var returnTo: NSRunningApplication?
 
     func open(url: URL) {
         let key = url.standardizedFileURL
@@ -64,5 +66,10 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         guard let closing = notification.object as? NSWindow else { return }
         windows = windows.filter { $0.value !== closing }
+
+        // Without this Ollo stays frontmost with no window, and typing goes nowhere.
+        if windows.isEmpty, NSApp.isActive {
+            returnTo?.activate()
+        }
     }
 }
