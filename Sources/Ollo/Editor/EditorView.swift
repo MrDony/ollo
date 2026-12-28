@@ -1,6 +1,31 @@
 import AppKit
 import SwiftUI
 
+private enum Palette {
+    static let background = Color(red: 0.075, green: 0.078, blue: 0.095)
+    static let accent = Color(red: 0.45, green: 0.42, blue: 0.93)
+    static let chip = Color.white.opacity(0.07)
+}
+
+/// A small rounded chip, like the shortcut chips in the launcher.
+private struct Chip: ButtonStyle {
+    var active = false
+    var prominent = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(active || prominent ? .white : .white.opacity(0.75))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(
+                active || prominent ? Palette.accent : Palette.chip,
+                in: RoundedRectangle(cornerRadius: 8)
+            )
+            .opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}
+
 struct EditorView: View {
     let sourceURL: URL
     let base: CGImage
@@ -34,12 +59,11 @@ struct EditorView: View {
     var body: some View {
         VStack(spacing: 0) {
             toolbar
-            Divider()
             canvasArea
-            Divider()
             statusBar
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(Palette.background)
+        .preferredColorScheme(.dark)
         .focusable()
         .focused($rootFocused)
         .focusEffectDisabled()
@@ -53,66 +77,86 @@ struct EditorView: View {
 
     // MARK: - Toolbar
 
+    private func shortcut(_ keys: String, _ name: String) -> some View {
+        HStack(spacing: 5) {
+            Text(keys).foregroundStyle(.white.opacity(0.45))
+            Text(name)
+        }
+    }
+
     private var toolbar: some View {
         HStack(spacing: 6) {
             ForEach(EditorTool.allCases, id: \.self) { item in
                 Button { select(item) } label: {
-                    Text("\(key(for: item).uppercased()) \(label(for: item))")
+                    shortcut(key(for: item).uppercased(), label(for: item))
                 }
-                .buttonStyle(.bordered)
-                .tint(tool == item ? .accentColor : nil)
+                .buttonStyle(Chip(active: tool == item))
             }
 
-            Divider().frame(height: 18)
-
-            ForEach(Array(EditorColor.allCases.enumerated()), id: \.element) { index, item in
-                Button { color = item } label: {
-                    Circle()
-                        .fill(Color(cgColor: item.cgColor))
-                        .frame(width: 14, height: 14)
-                        .overlay(Circle().stroke(.white.opacity(color == item ? 1 : 0.25), lineWidth: 2))
+            HStack(spacing: 7) {
+                ForEach(Array(EditorColor.allCases.enumerated()), id: \.element) { index, item in
+                    Button { color = item } label: {
+                        Circle()
+                            .fill(Color(cgColor: item.cgColor))
+                            .frame(width: 14, height: 14)
+                            .overlay(
+                                Circle().stroke(
+                                    Palette.accent.opacity(color == item ? 1 : 0), lineWidth: 2
+                                ).padding(-3))
+                    }
+                    .buttonStyle(.plain)
+                    .help("\(index + 1) \(item.rawValue)")
                 }
-                .buttonStyle(.plain)
-                .help("\(index + 1) \(item.rawValue)")
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(Palette.chip, in: RoundedRectangle(cornerRadius: 8))
 
-            Divider().frame(height: 18)
-
-            Button("⌘R Rotate") {
-                history.apply { $0.rotateClockwise(currentSize: imageSize) }
+            Button { history.apply { $0.rotateClockwise(currentSize: imageSize) } } label: {
+                shortcut("⌘R", "Rotate")
             }
+            .buttonStyle(Chip())
             .keyboardShortcut("r", modifiers: .command)
-            Button("⌘Z Undo") { history.undo() }
+
+            Button { history.undo() } label: { shortcut("⌘Z", "Undo") }
+                .buttonStyle(Chip())
                 .keyboardShortcut("z", modifiers: .command)
                 .disabled(!history.canUndo)
-            Button("⇧⌘Z Redo") { history.redo() }
+            Button { history.redo() } label: { shortcut("⇧⌘Z", "Redo") }
+                .buttonStyle(Chip())
                 .keyboardShortcut("z", modifiers: [.command, .shift])
                 .disabled(!history.canRedo)
 
             Spacer()
 
-            Button("⌘C Copy") { copy() }
+            Button { copy() } label: { shortcut("⌘C", "Copy") }
+                .buttonStyle(Chip())
                 .keyboardShortcut("c", modifiers: .command)
-            Button("⌘S Save copy") { save() }
+            Button { save() } label: { shortcut("⌘S", "Save copy") }
+                .buttonStyle(Chip(prominent: true))
                 .keyboardShortcut("s", modifiers: .command)
-                .buttonStyle(.borderedProminent)
         }
-        .font(.caption)
-        .padding(8)
+        .padding(.horizontal, 14)
+        .padding(.top, 34)  // room for the window buttons
+        .padding(.bottom, 10)
     }
 
     private var statusBar: some View {
-        HStack {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(Color(red: 0.43, green: 0.83, blue: 0.62))
+                .frame(width: 6, height: 6)
+                .opacity(status.hasPrefix("Saved") || status == "Copied" ? 1 : 0)
             Text(status.isEmpty ? hint : status)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 11))
+                .foregroundStyle(.white.opacity(0.55))
             Spacer()
             Text("\(Int(imageSize.width)) × \(Int(imageSize.height))")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(.white.opacity(0.4))
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 9)
     }
 
     private var hint: String {
@@ -128,7 +172,7 @@ struct EditorView: View {
 
     private var canvasArea: some View {
         GeometryReader { geo in
-            let k = min(geo.size.width / imageSize.width, geo.size.height / imageSize.height)
+            let k = min(geo.size.width / imageSize.width, geo.size.height / imageSize.height, 1)
             let w = imageSize.width * k
             let h = imageSize.height * k
             let origin = CGPoint(x: (geo.size.width - w) / 2, y: (geo.size.height - h) / 2)
@@ -161,7 +205,9 @@ struct EditorView: View {
             .frame(width: w, height: h, alignment: .topLeading)
             .position(x: origin.x + w / 2, y: origin.y + h / 2)
         }
-        .padding(12)
+        .padding(10)
+        .background(.black.opacity(0.25), in: RoundedRectangle(cornerRadius: 14))
+        .padding(.horizontal, 14)
     }
 
     private func drag(scale k: CGFloat) -> some Gesture {
@@ -336,6 +382,7 @@ struct EditorView: View {
             return
         }
         history.markSaved()
+        NotificationCenter.default.post(name: .olloScreenshotSaved, object: url)
         discardArmed = false
         status = "Saved \(url.lastPathComponent)"
         GeneralUtils.generateToast(

@@ -89,6 +89,11 @@ struct ScreenshotLibraryView: View {
             ])
         }
         .onReceive(
+            NotificationCenter.default.publisher(for: .olloScreenshotSaved)
+        ) { _ in
+            Task { await reloadScreenshots() }
+        }
+        .onReceive(
             NotificationCenter.default.publisher(for: .olloEditSelectedScreenshot)
         ) { _ in
             guard let selectedScreenshot else { return }

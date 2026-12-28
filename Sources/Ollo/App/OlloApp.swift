@@ -552,6 +552,9 @@ extension Notification.Name {
     static let olloEditSelectedScreenshot =
         Notification.Name("ollo.editSelectedScreenshot")
 
+    static let olloScreenshotSaved =
+        Notification.Name("ollo.screenshotSaved")
+
     static let olloOpenEditor =
         Notification.Name("ollo.openEditor")
 
