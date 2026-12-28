@@ -106,6 +106,18 @@ struct EditorTests {
         #expect(out.width == 30 && pixel(out, 15, 10).b == 255 && pixel(out, 15, 10).r == 255)
     }
 
+    @Test func marksCanBeGrabbedWhereTheyAreDrawn() {
+        let box = Annotation(kind: .rectangle, start: CGPoint(x: 10, y: 10), end: CGPoint(x: 90, y: 90), color: .red)
+        #expect(box.hit(CGPoint(x: 10, y: 50), tolerance: 4, fontSize: 18))
+        #expect(!box.hit(CGPoint(x: 50, y: 50), tolerance: 4, fontSize: 18))  // empty middle
+        let arrow = Annotation(kind: .arrow, start: .zero, end: CGPoint(x: 100, y: 100), color: .red)
+        #expect(arrow.hit(CGPoint(x: 50, y: 52), tolerance: 4, fontSize: 18))
+        #expect(!arrow.hit(CGPoint(x: 50, y: 70), tolerance: 4, fontSize: 18))
+        let label = Annotation(kind: .text("Hello"), start: CGPoint(x: 10, y: 10), end: CGPoint(x: 10, y: 10), color: .red)
+        #expect(label.hit(CGPoint(x: 30, y: 20), tolerance: 2, fontSize: 18))
+        #expect(box.moved(dx: 5, dy: -5).start == CGPoint(x: 15, y: 5))
+    }
+
     @Test func historyUndoRedo() {
         var h = EditorHistory()
         #expect(!h.canUndo && !h.isModified)

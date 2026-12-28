@@ -67,3 +67,30 @@ struct SelectionGeometryTests {
         #expect(r == CGRect(x: 1710, y: 10, width: 90, height: 100))
     }
 }
+
+@Suite("Adjusting a selection")
+struct SelectionAdjustTests {
+    let bounds = CGRect(x: 0, y: 0, width: 1000, height: 800)
+    let rect = CGRect(x: 100, y: 100, width: 200, height: 100)
+
+    @Test func whatAPressTakesHoldOf() {
+        #expect(SelectionGeometry.grab(at: CGPoint(x: 200, y: 150), in: rect) == .move)
+        #expect(SelectionGeometry.grab(at: CGPoint(x: 101, y: 150), in: rect) == .resize(.left))
+        #expect(SelectionGeometry.grab(at: CGPoint(x: 305, y: 205), in: rect) == .resize([.right, .top]))
+        #expect(SelectionGeometry.grab(at: CGPoint(x: 600, y: 600), in: rect) == nil)
+    }
+
+    @Test func movingKeepsSizeAndStaysOnScreen() {
+        #expect(SelectionGeometry.moved(rect, dx: 10, dy: -5, within: bounds)
+            == CGRect(x: 110, y: 95, width: 200, height: 100))
+        #expect(SelectionGeometry.moved(rect, dx: -500, dy: 5000, within: bounds)
+            == CGRect(x: 0, y: 700, width: 200, height: 100))
+    }
+
+    @Test func resizingOneSideAndFlipping() {
+        let wider = SelectionGeometry.resized(rect, edges: .right, to: CGPoint(x: 400, y: 0), within: bounds)
+        #expect(wider == CGRect(x: 100, y: 100, width: 300, height: 100))
+        let flipped = SelectionGeometry.resized(rect, edges: .right, to: CGPoint(x: 50, y: 0), within: bounds)
+        #expect(flipped == CGRect(x: 50, y: 100, width: 50, height: 100))
+    }
+}

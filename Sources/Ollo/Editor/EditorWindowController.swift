@@ -39,12 +39,26 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
         window.contentMinSize = NSSize(width: 720, height: 480)
         window.delegate = self
         window.contentView = NSHostingView(
-            rootView: EditorView(sourceURL: url, base: image) { [weak window] in window?.close() })
+            rootView: EditorView(
+                sourceURL: url, base: image,
+                onClose: { [weak window] in window?.close() },
+                onModified: { [weak window] modified in window?.isDocumentEdited = modified }))
         window.center()
         windows[key] = window
 
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
+    }
+
+    /// The red button (Esc has its own two-press guard in the editor).
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard sender.isDocumentEdited else { return true }
+        let alert = NSAlert()
+        alert.messageText = "Discard unsaved changes?"
+        alert.informativeText = "The original screenshot is not affected."
+        alert.addButton(withTitle: "Keep editing")
+        alert.addButton(withTitle: "Discard")
+        return alert.runModal() == .alertSecondButtonReturn
     }
 
     func windowWillClose(_ notification: Notification) {

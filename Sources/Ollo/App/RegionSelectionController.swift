@@ -94,6 +94,9 @@ private final class RegionOverlayWindow: NSPanel {
         hasShadow = false
         isReleasedWhenClosed = false
         hidesOnDeactivate = false
+        // macOS lets clicks fall through fully transparent pixels, which would include the
+        // inside of the selection. Saying this explicitly keeps them in the overlay.
+        ignoresMouseEvents = false
         level = .screenSaver
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
 
@@ -121,6 +124,9 @@ private final class RegionOverlayView: NSView {
     /// In view coordinates (bottom-left origin, same orientation as AppKit screen space).
     private var selection: CGRect?
     private var dragStart: CGPoint?
+    /// Set while an existing selection is being moved or resized.
+    private var grab: SelectionGeometry.Grab?
+    private var grabbedRect = CGRect.zero
     private var didCommit = false
 
     private let accent = NSColor(red: 0.52, green: 0.47, blue: 0.95, alpha: 1)
@@ -206,8 +212,18 @@ private final class RegionOverlayView: NSView {
     // MARK: - Mouse
 
     override func mouseDown(with event: NSEvent) {
-        dragStart = convert(event.locationInWindow, from: nil)
-        selection = nil
+        let point = convert(event.locationInWindow, from: nil)
+        dragStart = point
+
+        // On the selection: adjust it. Anywhere else: start again.
+        if let selection, let hit = SelectionGeometry.grab(at: point, in: selection) {
+            grab = hit
+            grabbedRect = selection
+        } else {
+            grab = nil
+            selection = nil
+        }
+
         actionBar.isHidden = true
         needsDisplay = true
     }
@@ -216,13 +232,28 @@ private final class RegionOverlayView: NSView {
         guard let dragStart else { return }
 
         let current = convert(event.locationInWindow, from: nil)
-        selection = SelectionGeometry.rect(from: dragStart, to: current, within: bounds)
+
+        switch grab {
+        case .move:
+            selection = SelectionGeometry.moved(
+                grabbedRect, dx: current.x - dragStart.x, dy: current.y - dragStart.y, within: bounds)
+        case .resize(let edges):
+            selection = SelectionGeometry.resized(grabbedRect, edges: edges, to: current, within: bounds)
+        case nil:
+            selection = SelectionGeometry.rect(from: dragStart, to: current, within: bounds)
+        }
+
         needsDisplay = true
     }
 
     override func mouseUp(with event: NSEvent) {
         dragStart = nil
+        grab = nil
+        settleSelection()
+    }
 
+    /// Shows the buttons under a usable selection and drops an unusable one.
+    private func settleSelection() {
         // A click, or a drag too small to be intentional, clears the selection.
         if let selection, SelectionGeometry.isLargeEnough(selection) {
             positionActionBar(for: selection)
@@ -243,9 +274,38 @@ private final class RegionOverlayView: NSView {
             onCancel?()
         case 36, 76:  // Return, keypad Enter
             commit()
+        case 123: nudge(dx: -1, dy: 0, event)
+        case 124: nudge(dx: 1, dy: 0, event)
+        case 125: nudge(dx: 0, dy: -1, event)
+        case 126: nudge(dx: 0, dy: 1, event)
         default:
             super.keyDown(with: event)
         }
+    }
+
+    /// Arrows move the selection (⇧ for 10 points); with ⌥ they change its size instead.
+    private func nudge(dx: CGFloat, dy: CGFloat, _ event: NSEvent) {
+        guard let current = selection else { return }
+
+        let step: CGFloat = event.modifierFlags.contains(.shift) ? 10 : 1
+
+        if event.modifierFlags.contains(.option) {
+            // → widens, ↓ makes it taller; the top-left corner stays put.
+            var edges: SelectionGeometry.Edges = []
+            var corner = CGPoint(x: current.maxX, y: current.minY)
+            if dx != 0 {
+                edges = .right
+                corner.x = max(current.minX + SelectionGeometry.minimumDragSize, current.maxX + dx * step)
+            } else {
+                edges = .bottom
+                corner.y = min(current.maxY - SelectionGeometry.minimumDragSize, current.minY + dy * step)
+            }
+            selection = SelectionGeometry.resized(current, edges: edges, to: corner, within: bounds)
+        } else {
+            selection = SelectionGeometry.moved(current, dx: dx * step, dy: dy * step, within: bounds)
+        }
+
+        settleSelection()
     }
 
     // MARK: - Drawing
@@ -260,6 +320,12 @@ private final class RegionOverlayView: NSView {
         NSColor.black.withAlphaComponent(0.35).setFill()
         dim.fill()
 
+        if let selection {
+            // Invisible, but not fully transparent, so the window still receives clicks here.
+            NSColor.black.withAlphaComponent(0.01).setFill()
+            selection.fill(using: .sourceOver)
+        }
+
         if let selection, !selection.isEmpty {
             drawBorder(around: selection)
             drawSizeLabel(for: selection)
@@ -273,6 +339,14 @@ private final class RegionOverlayView: NSView {
         path.lineWidth = 1.5
         accent.setStroke()
         path.stroke()
+
+        // Handles show that the selection can still be adjusted.
+        NSColor.white.setFill()
+        for x in [rect.minX, rect.midX, rect.maxX] {
+            for y in [rect.minY, rect.midY, rect.maxY] where !(x == rect.midX && y == rect.midY) {
+                NSBezierPath(ovalIn: NSRect(x: x - 3, y: y - 3, width: 6, height: 6)).fill()
+            }
+        }
     }
 
     private func drawSizeLabel(for rect: CGRect) {

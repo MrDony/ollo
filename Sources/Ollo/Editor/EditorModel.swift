@@ -46,6 +46,42 @@ struct Annotation: Identifiable, Equatable, Sendable {
     }
 }
 
+extension Annotation {
+    /// Whether `point` is on this mark: a box's outline, an arrow's shaft, or a label.
+    func hit(_ point: CGPoint, tolerance: CGFloat, fontSize: CGFloat) -> Bool {
+        switch kind {
+        case .rectangle:
+            let rect = CGRect(
+                x: min(start.x, end.x), y: min(start.y, end.y),
+                width: abs(end.x - start.x), height: abs(end.y - start.y))
+            let inner = rect.insetBy(dx: tolerance, dy: tolerance)
+            return rect.insetBy(dx: -tolerance, dy: -tolerance).contains(point)
+                && (inner.isNull || !inner.contains(point))
+
+        case .arrow:
+            let dx = end.x - start.x, dy = end.y - start.y
+            let lengthSquared = dx * dx + dy * dy
+            let t = lengthSquared == 0
+                ? 0 : min(1, max(0, ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared))
+            return hypot(point.x - start.x - t * dx, point.y - start.y - t * dy) <= tolerance
+
+        case .text(let string):
+            // An estimate of the label's box; exact glyph widths are not needed to grab it.
+            let box = CGRect(
+                x: start.x, y: start.y,
+                width: CGFloat(string.count) * fontSize * 0.6, height: fontSize * 1.25)
+            return box.insetBy(dx: -tolerance, dy: -tolerance).contains(point)
+        }
+    }
+
+    func moved(dx: CGFloat, dy: CGFloat) -> Annotation {
+        var copy = self
+        copy.start = CGPoint(x: start.x + dx, y: start.y + dy)
+        copy.end = CGPoint(x: end.x + dx, y: end.y + dy)
+        return copy
+    }
+}
+
 /// Everything the editor changes. The source file is never modified;
 /// this is applied to a copy when saving.
 struct EditorDocument: Equatable, Sendable {

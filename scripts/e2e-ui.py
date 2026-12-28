@@ -17,6 +17,7 @@ With --shots, screenshots of each step are kept in DIR (they show your screen).
 import glob
 import json
 import os
+import plistlib
 import re
 import subprocess
 import sys
@@ -55,6 +56,24 @@ def shot(name):
 
 def defaults(*args):
     return subprocess.run(["defaults", *args], capture_output=True, text=True).stdout.strip()
+
+
+# Settings the test changes. They are put back exactly as they were.
+TOUCHED = ("captureQuality", "extraBlockedApps", "copyModeEnabled", "imageFormat", "showsCursor", "screenshotFolder")
+
+
+def read_settings():
+    out = subprocess.run(["defaults", "export", DOMAIN, "-"], capture_output=True, check=True).stdout
+    return plistlib.loads(out)
+
+
+def restore_settings(original):
+    for key in TOUCHED:
+        if key not in original:
+            defaults("delete", DOMAIN, key)
+    current = read_settings()
+    current.update({k: original[k] for k in TOUCHED if k in original})
+    subprocess.run(["defaults", "import", DOMAIN, "-"], input=plistlib.dumps(current), check=True)
 
 
 def library():
@@ -141,12 +160,16 @@ def main():
     time.sleep(2)
 
     start_front = neutral_front()
-    original = {k: defaults("read", DOMAIN, k) for k in ("captureQuality", "extraBlockedApps", "copyModeEnabled")}
+    original = read_settings()
     clipboard = subprocess.run(["pbpaste"], capture_output=True, text=True).stdout
     created = []
 
     try:
         close_launcher()
+
+        # Known starting state: Ollo's own folder, PNG, no user-blocked apps.
+        for key in ("screenshotFolder", "imageFormat", "extraBlockedApps"):
+            defaults("delete", DOMAIN, key)
 
         # ---- opening and closing
         u("open")
@@ -174,12 +197,9 @@ def main():
         check("Right three times ends at high", defaults("read", DOMAIN, "captureQuality") == "high")
 
         # ---- settings: add and remove a blocked app with the keyboard only
-        defaults("delete", DOMAIN, "extraBlockedApps")
-        approved = defaults("read", DOMAIN, "approvedAgentPrograms")
-        programs = len(re.findall(r'^\s+"', approved, re.M)) if approved and "does not exist" not in approved else 0
-
-        for _ in range(programs + 1):
-            u("key", "down")
+        # To "Block an app": go to the last row, then one up. Never count rows from the top;
+        # a wrong row can open the folder chooser.
+        u(*["key", "down"] * 30, "key", "up")
         u("key", "return", "type", "figma")
         shot("settings_typing")
         u("key", "return")
@@ -250,6 +270,20 @@ def main():
               [pixels(f) for f in files])
         close_launcher()
 
+        # ---- adjusting a selection instead of drawing it again
+        for name, steps, size in (
+            ("dragging inside a selection moves it", ["drag", 400, 350, 600, 500], (400, 200)),
+            ("dragging a corner resizes the selection", ["drag", 500, 400, 600, 500], (600, 400)),
+            ("Option+arrow resizes by keyboard", ["key", "right", "opt", "shift"], (420, 200)),
+        ):
+            before = library()
+            region_overlay()
+            u("drag", 300, 300, 500, 400, "wait", 0.3, *steps, "wait", 0.3, "key", "return")
+            files = wait_for_new_files(before)
+            created += files
+            check(name, len(files) == 1 and pixels(files[0]) == size, [pixels(f) for f in files])
+            close_launcher()
+
         # ---- copy mode and the clipboard
         defaults("write", DOMAIN, "copyModeEnabled", "-bool", "false")
         subprocess.run(["pbcopy"], input="ollo-test-clipboard", text=True)
@@ -295,17 +329,7 @@ def main():
 
     finally:
         close_launcher()
-        for key, value in original.items():
-            if value and "does not exist" not in value:
-                if key == "extraBlockedApps":
-                    defaults("delete", DOMAIN, key)
-                elif key == "captureQuality":
-                    defaults("write", DOMAIN, key, value)
-                elif key == "copyModeEnabled":
-                    defaults("write", DOMAIN, key, "-bool", "true" if value == "1" else "false")
-            elif key != "extraBlockedApps":
-                defaults("delete", DOMAIN, key)
-        defaults("delete", DOMAIN, "extraBlockedApps") if "does not exist" in original["extraBlockedApps"] else None
+        restore_settings(original)
         subprocess.run(["pbcopy"], input=clipboard, text=True)
         for path in created:
             try:

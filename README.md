@@ -147,6 +147,10 @@ on, quit and reopen Ollo.
 ⌘S opens Settings; everything works from the keyboard (↑↓ move, ←→ change, ↵ act).
 Quality, format (PNG or JPG), show cursor, screenshot folder (↵ chooses, ← resets), launch at login, AI access, blocked apps and the AI activity log.
 
+## Adjusting a region
+
+After dragging, the selection can still be changed: drag inside it to move it, drag an edge or corner to resize, use the arrow keys to nudge it (⇧ moves 10), or ⌥ with arrows to resize. Dragging outside starts a new selection. ↵ captures.
+
 ## Editing screenshots
 
 In the library, press ⌘E on a screenshot. It opens in its own window:
@@ -161,6 +165,8 @@ In the library, press ⌘E on a screenshot. It opens in its own window:
 | ⌘S | Save a copy next to the original (`name edited.png`) |
 | ⌘C | Copy the edited image |
 | Esc | Close (asks once if there are unsaved changes) |
+
+Drag a mark to move it; ⌫ deletes the selected one.
 
 The original file is never changed.
 

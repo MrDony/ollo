@@ -30,6 +30,8 @@ struct EditorView: View {
     let sourceURL: URL
     let base: CGImage
     let onClose: () -> Void
+    /// Tells the window whether there is unsaved work.
+    let onModified: (Bool) -> Void
 
     @State private var history = EditorHistory()
     @State private var displayImage: CGImage
@@ -37,6 +39,8 @@ struct EditorView: View {
     @State private var color: EditorColor = .red
     @State private var dragStart: CGPoint?
     @State private var dragEnd: CGPoint?
+    @State private var selectedID: UUID?
+    @State private var movingID: UUID?
     @State private var textPoint: CGPoint?
     @State private var textValue = ""
     @State private var status = ""
@@ -44,7 +48,11 @@ struct EditorView: View {
     @FocusState private var textFocused: Bool
     @FocusState private var rootFocused: Bool
 
-    init(sourceURL: URL, base: CGImage, onClose: @escaping () -> Void) {
+    init(
+        sourceURL: URL, base: CGImage, onClose: @escaping () -> Void,
+        onModified: @escaping (Bool) -> Void
+    ) {
+        self.onModified = onModified
         self.sourceURL = sourceURL
         self.base = base
         self.onClose = onClose
@@ -70,6 +78,7 @@ struct EditorView: View {
         .onAppear { rootFocused = true }
         .onKeyPress(phases: .down) { press in handleKey(press) }
         .onExitCommand { escape() }
+        .onChange(of: history.isModified) { _, modified in onModified(modified) }
         .onChange(of: document.quarterTurns) { _, turns in
             displayImage = EditorRenderer.rotated(base, quarterTurns: turns)
         }
@@ -161,9 +170,9 @@ struct EditorView: View {
 
     private var hint: String {
         switch tool {
-        case .rectangle: return "Drag to draw a box"
-        case .arrow: return "Drag to draw an arrow"
-        case .text: return "Click, type, ↵"
+        case .rectangle: return "Drag to draw a box · drag a mark to move it · ⌫ deletes it"
+        case .arrow: return "Drag to draw an arrow · drag a mark to move it · ⌫ deletes it"
+        case .text: return "Click, type, ↵ · drag a label to move it"
         case .crop: return "Drag the area to keep · X clears the crop"
         }
     }
@@ -213,8 +222,12 @@ struct EditorView: View {
     private func drag(scale k: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
-                guard tool != .text else { return }
-                if dragStart == nil { dragStart = clamp(value.startLocation, scale: k) }
+                if dragStart == nil {
+                    let start = clamp(value.startLocation, scale: k)
+                    movingID = mark(at: start, scale: k)
+                    selectedID = movingID
+                    dragStart = start
+                }
                 dragEnd = clamp(value.location, scale: k)
             }
             .onEnded { value in
@@ -223,6 +236,20 @@ struct EditorView: View {
                 dragStart = nil
                 dragEnd = nil
                 let distance = hypot(end.x - start.x, end.y - start.y)
+
+                // The press was on an existing mark: move it instead of making a new one.
+                if let id = movingID ?? mark(at: start, scale: k) {
+                    movingID = nil
+                    selectedID = id
+                    if distance > 2 {
+                        history.apply { document in
+                            document.annotations = document.annotations.map {
+                                $0.id == id ? $0.moved(dx: end.x - start.x, dy: end.y - start.y) : $0
+                            }
+                        }
+                    }
+                    return
+                }
 
                 switch tool {
                 case .rectangle, .arrow:
@@ -243,6 +270,15 @@ struct EditorView: View {
             }
     }
 
+    /// The topmost mark under `point` (image pixels). The crop tool ignores marks.
+    private func mark(at point: CGPoint, scale k: CGFloat) -> UUID? {
+        guard tool != .crop else { return nil }
+        let fontSize = EditorRenderer.fontSize(unit: EditorRenderer.unit(for: imageSize))
+        return document.annotations.last {
+            $0.hit(point, tolerance: 8 / k, fontSize: fontSize)
+        }?.id
+    }
+
     private func clamp(_ p: CGPoint, scale k: CGFloat) -> CGPoint {
         CGPoint(
             x: min(max(p.x / k, 0), imageSize.width),
@@ -252,7 +288,9 @@ struct EditorView: View {
     private func drawMarks(in context: inout GraphicsContext, scale k: CGFloat) {
         let unit = EditorRenderer.unit(for: imageSize)
         var marks = document.annotations
-        if let s = dragStart, let e = dragEnd, tool == .rectangle || tool == .arrow {
+        if let id = movingID, let s = dragStart, let e = dragEnd {
+            marks = marks.map { $0.id == id ? $0.moved(dx: e.x - s.x, dy: e.y - s.y) : $0 }
+        } else if let s = dragStart, let e = dragEnd, tool == .rectangle || tool == .arrow {
             marks.append(Annotation(kind: tool == .rectangle ? .rectangle : .arrow, start: s, end: e, color: color))
         }
         let style = StrokeStyle(
@@ -282,6 +320,15 @@ struct EditorView: View {
                     .font(.system(size: EditorRenderer.fontSize(unit: unit) * k, weight: .bold))
                     .foregroundColor(shade)
                 context.draw(text, at: a, anchor: .topLeading)
+            }
+        }
+
+        // A dot at each end shows which mark ⌫ will remove.
+        if let chosen = marks.first(where: { $0.id == selectedID }) {
+            for p in [chosen.start, chosen.end] {
+                let dot = CGRect(x: p.x * k - 4, y: p.y * k - 4, width: 8, height: 8)
+                context.fill(Path(ellipseIn: dot), with: .color(.white))
+                context.stroke(Path(ellipseIn: dot), with: .color(Palette.accent), lineWidth: 1.5)
             }
         }
 
@@ -331,6 +378,11 @@ struct EditorView: View {
             select(item)
             return .handled
         }
+        if press.key == .delete || press.characters == "\u{7f}", let id = selectedID {
+            history.apply { $0.annotations.removeAll { $0.id == id } }
+            selectedID = nil
+            return .handled
+        }
         if character == "x" {
             history.apply { $0.crop = nil }
             return .handled
@@ -360,6 +412,7 @@ struct EditorView: View {
             textValue = ""
             rootFocused = true
         } else if dragStart != nil {
+            movingID = nil
             dragStart = nil
             dragEnd = nil
         } else if history.isModified && !discardArmed {
