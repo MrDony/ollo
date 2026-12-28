@@ -48,6 +48,8 @@ struct ScreenshotLibraryView: View {
     /// Reads the text of screenshots not yet indexed, newest first. Leaving the library stops it.
     private func indexText() async {
         let urls = screenshots.map(\.url)
+        // Empty until loaded: saving then would forget every file already read.
+        guard !urls.isEmpty else { return }
         let known = await TextIndex.shared.known(for: urls)
         texts = known
 
@@ -309,7 +311,7 @@ struct ScreenshotLibraryView: View {
                             selectedScreenshot.url
                         ])
                     } label: {
-                        Text("⌘O Open in Finder")  // also make this a button
+                        Text("⌘O Finder")  // also make this a button
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -329,10 +331,10 @@ struct ScreenshotLibraryView: View {
                             .foregroundStyle(.secondary)
                     }
                     Button { copyText() } label: {
-                        Text("⌘T Copy text").font(.caption).foregroundStyle(.secondary)
+                        Text("⌘T Text").font(.caption).foregroundStyle(.secondary)
                     }
                     Button { beginRename() } label: {
-                        Text("⌘N Rename").font(.caption).foregroundStyle(.secondary)
+                        Text("⌘N Name").font(.caption).foregroundStyle(.secondary)
                     }
                     Button { trashSelected() } label: {
                         Text("⌘⌫ Trash").font(.caption).foregroundStyle(.secondary)
