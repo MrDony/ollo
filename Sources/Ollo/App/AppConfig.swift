@@ -28,6 +28,7 @@ struct AppConfig: Decodable {
     let agent: AgentSettings
     let settings: SettingsPageSettings
     let menuBar: MenuBarSettings
+    let activity: ActivitySettings
     let copyMode: CopyModeSettings
     let window: WindowSettings
     let controls: Controls
@@ -70,6 +71,23 @@ struct CaptureSettings: Decodable {
     let noDisplayMessage: String
     let saveFailureMessage: String
     let invalidRegionMessage: String
+}
+
+struct ActivitySettings: Decodable {
+    let filterAll: String
+    let filterCaptures: String
+    let filterFailures: String
+    let showFile: String
+    let timeColumn: String
+    let programColumn: String
+    let actionColumn: String
+    let targetColumn: String
+    let resultColumn: String
+    let capture: String
+    let listWindows: String
+    let listDisplays: String
+    let empty: String
+    let keysHint: String
 }
 
 struct MenuBarSettings: Decodable {

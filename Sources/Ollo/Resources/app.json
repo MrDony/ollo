@@ -63,6 +63,22 @@
         "settings": "Settings",
         "quit": "Quit Ollo"
     },
+    "activity": {
+        "filterAll": "All",
+        "filterCaptures": "Captures",
+        "filterFailures": "Failed",
+        "showFile": "⌘O Show file",
+        "timeColumn": "TIME",
+        "programColumn": "PROGRAM",
+        "actionColumn": "ACTION",
+        "targetColumn": "TARGET",
+        "resultColumn": "RESULT",
+        "capture": "Capture",
+        "listWindows": "List windows",
+        "listDisplays": "List displays",
+        "empty": "Nothing here yet",
+        "keysHint": "↑↓ move   ←→ filter   ↵ show screenshot   esc back"
+    },
     "agent": {
         "blockedApps": [
             "com.apple.keychainaccess", "com.apple.passwords", "com.1password",

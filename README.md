@@ -154,6 +154,10 @@ Using Raycast, Alfred or Spotlight on ⌥Space? macOS does not report that anoth
 
 Ollo's icon in the menu bar shows that it is running, and opens the launcher, the library and Settings, captures the screen, or quits. It can be switched off in Settings.
 
+### AI activity log
+
+Settings → AI activity log lists what AI programs asked for, newest first: when, which program, what, and how it went. ←→ filters to captures or failures, ↵ shows the selected screenshot in Finder and ⌘O shows the log file.
+
 ## Adjusting a region
 
 After dragging, the selection can still be changed: drag inside it to move it, drag an edge or corner to resize, use the arrow keys to nudge it (⇧ moves 10), or ⌥ with arrows to resize. Dragging outside starts a new selection. ↵ captures.

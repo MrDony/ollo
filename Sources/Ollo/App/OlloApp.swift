@@ -75,6 +75,15 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
+        // Another app is about to take over, so focus is not handed back.
+        NotificationCenter.default.addObserver(
+            forName: .olloLeaveForOtherApp, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.dismissOllo(restoreFocus: false)
+            }
+        }
+
         NotificationCenter.default.addObserver(
             forName: .olloOpenEditor, object: nil, queue: .main
         ) { [weak self] note in
@@ -795,6 +804,9 @@ extension Notification.Name {
 
     static let olloMenuBarSettingChanged =
         Notification.Name("ollo.menuBarSettingChanged")
+
+    static let olloLeaveForOtherApp =
+        Notification.Name("ollo.leaveForOtherApp")
 
     static let olloRegionSelected =
         Notification.Name("ollo.regionSelected")

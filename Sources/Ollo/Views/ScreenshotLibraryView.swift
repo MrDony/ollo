@@ -111,9 +111,7 @@ struct ScreenshotLibraryView: View {
         ) { _ in
             guard let selectedScreenshot else { return }
 
-            NSWorkspace.shared.activateFileViewerSelecting([
-                selectedScreenshot.url
-            ])
+            ExternalApp.reveal(selectedScreenshot.url)
         }
     }
 
@@ -307,9 +305,7 @@ struct ScreenshotLibraryView: View {
                             .foregroundStyle(.secondary)
                     }
                     Button {
-                        NSWorkspace.shared.activateFileViewerSelecting([
-                            selectedScreenshot.url
-                        ])
+                        ExternalApp.reveal(selectedScreenshot.url)
                     } label: {
                         Text("⌘O Finder")  // also make this a button
                             .font(.caption)

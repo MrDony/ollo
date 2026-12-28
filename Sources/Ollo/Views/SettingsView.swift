@@ -8,6 +8,9 @@ struct SettingsView: View {
     /// True while a blocked app's name is being typed. The launcher uses it to make
     /// Escape end the typing before it leaves Settings.
     @Binding var isEditing: Bool
+    /// The activity log is a page inside Settings; the launcher uses this to make
+    /// Escape return here first.
+    @Binding var showingActivity: Bool
 
     @State private var quality = SettingsStore.shared.captureQuality
     @State private var approvedPrograms = ConsentStore.shared.allowed
@@ -57,6 +60,70 @@ struct SettingsView: View {
     // MARK: - Body
 
     var body: some View {
+        Group {
+            if showingActivity {
+                ActivityLogView()
+            } else {
+                list
+            }
+        }
+        .onChange(of: quality) { _, newValue in
+            SettingsStore.shared.captureQuality = newValue
+        }
+        .onChange(of: format) { _, newValue in
+            SettingsStore.shared.imageFormat = newValue
+        }
+        .onChange(of: showsCursor) { _, newValue in
+            SettingsStore.shared.showsCursor = newValue
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .olloShortcutRejected)
+        ) { notification in
+            guard let action = recording, let problem = notification.object as? ShortcutProblem
+            else { return }
+
+            shortcutNote = (action, text(for: problem))
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .olloShortcutRecordingEnded)
+        ) { notification in
+            shortcutNote =
+                notification.object == nil
+                ? nil : recording.map { ($0, config.shortcutRefused) }
+            recording = nil
+            shortcuts = Self.currentShortcuts()
+        }
+        .onDisappear { stopRecording() }
+        .onChange(of: isEditing) { _, editing in
+            fieldFocused = editing
+
+            if editing {
+                focus = .addBlocked
+            } else {
+                newBlockedApp = ""
+            }
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .olloNavigateSelection)
+        ) { notification in
+            guard !isEditing, !showingActivity, let direction = notification.object as? String else { return }
+
+            handleNavigation(direction)
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .olloConfirmSelection)
+        ) { _ in
+            guard !showingActivity else { return }
+
+            if isEditing {
+                commitNewBlockedApp()
+            } else {
+                activate(focus)
+            }
+        }
+    }
+
+    private var list: some View {
         VStack(spacing: 10) {
             ScrollViewReader { proxy in
                 ScrollView {
@@ -128,58 +195,6 @@ struct SettingsView: View {
                 .foregroundStyle(.white.opacity(0.4))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onChange(of: quality) { _, newValue in
-            SettingsStore.shared.captureQuality = newValue
-        }
-        .onChange(of: format) { _, newValue in
-            SettingsStore.shared.imageFormat = newValue
-        }
-        .onChange(of: showsCursor) { _, newValue in
-            SettingsStore.shared.showsCursor = newValue
-        }
-        .onReceive(
-            NotificationCenter.default.publisher(for: .olloShortcutRejected)
-        ) { notification in
-            guard let action = recording, let problem = notification.object as? ShortcutProblem
-            else { return }
-
-            shortcutNote = (action, text(for: problem))
-        }
-        .onReceive(
-            NotificationCenter.default.publisher(for: .olloShortcutRecordingEnded)
-        ) { notification in
-            shortcutNote =
-                notification.object == nil
-                ? nil : recording.map { ($0, config.shortcutRefused) }
-            recording = nil
-            shortcuts = Self.currentShortcuts()
-        }
-        .onDisappear { stopRecording() }
-        .onChange(of: isEditing) { _, editing in
-            fieldFocused = editing
-
-            if editing {
-                focus = .addBlocked
-            } else {
-                newBlockedApp = ""
-            }
-        }
-        .onReceive(
-            NotificationCenter.default.publisher(for: .olloNavigateSelection)
-        ) { notification in
-            guard !isEditing, let direction = notification.object as? String else { return }
-
-            handleNavigation(direction)
-        }
-        .onReceive(
-            NotificationCenter.default.publisher(for: .olloConfirmSelection)
-        ) { _ in
-            if isEditing {
-                commitNewBlockedApp()
-            } else {
-                activate(focus)
-            }
-        }
     }
 
     // MARK: - Layout
@@ -606,7 +621,7 @@ struct SettingsView: View {
             return
 
         case .activityLog:
-            openActivityLog()
+            showingActivity = true
             return
         }
 
@@ -626,16 +641,6 @@ struct SettingsView: View {
         }
 
         isEditing = false
-    }
-
-    private func openActivityLog() {
-        let url = FileAuditLog.defaultURL
-
-        if FileManager.default.fileExists(atPath: url.path) {
-            NSWorkspace.shared.activateFileViewerSelecting([url])
-        } else {
-            NSWorkspace.shared.open(url.deletingLastPathComponent())
-        }
     }
 
     // MARK: - Text

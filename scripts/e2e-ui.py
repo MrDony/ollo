@@ -230,6 +230,14 @@ def main():
         u("key", "return", "key", "escape", "wait", 0.3)
         check("Escape while recording keeps the launcher open", front() == "dev.ollo.Ollo")
 
+        # ---- settings: the AI activity log is the last row
+        u(*["key", "down"] * 30, "key", "return", "wait", 0.6)
+        shot("activity")
+        u("key", "right", "key", "right", "key", "down", "wait", 0.3)
+        shot("activity_failures")
+        u("key", "escape", "wait", 0.3)
+        check("Escape leaves the activity log but keeps the launcher", front() == "dev.ollo.Ollo")
+
         # ---- settings: add and remove a blocked app with the keyboard only
         # To "Block an app": go to the last row, then one up. Never count rows from the top;
         # a wrong row can open the folder chooser.
@@ -389,6 +397,16 @@ def main():
         time.sleep(0.4)
 
         alive = subprocess.run(["pgrep", "-x", "Ollo"], capture_output=True).returncode == 0
+        # ---- going to another app closes the launcher
+        u("open", "wait", 1.0, "key", "s", "cmd", "wait", 0.4,
+          *["key", "down"] * 30, "key", "return", "wait", 0.6, "key", "o", "cmd")
+        time.sleep(3)
+        check("showing the log file brings up Finder", front() == "com.apple.finder", front())
+        u("open")
+        time.sleep(2)
+        check("the launcher was closed, so the shortcut opens it", front() == "dev.ollo.Ollo", front())
+        close_launcher()
+
         check("Ollo is still running after all of this", alive)
 
     finally:
