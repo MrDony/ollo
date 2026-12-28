@@ -81,6 +81,7 @@ final class Recorder<Value: Sendable>: @unchecked Sendable {
 }
 
 final class FakeBackend: AgentBackend, @unchecked Sendable {
+    var format = ImageFormat.png
     var windowList: [WindowInfo] = []
     var displayList: [DisplayInfo] = []
     var image: CGImage = TestImages.content()
@@ -131,7 +132,12 @@ final class FakeBackend: AgentBackend, @unchecked Sendable {
     }
 
     func store(_ image: CGImage) throws -> URL {
-        let url = try TestImages.writePNG(image)
+        var url = try TestImages.writePNG(image)
+        if format == .jpeg {
+            try? FileManager.default.removeItem(at: url)
+            url = url.deletingPathExtension().appendingPathExtension("jpg")
+            guard format.write(image, to: url) else { throw CocoaError(.fileWriteUnknown) }
+        }
         storedFiles.add(url)
         return url
     }

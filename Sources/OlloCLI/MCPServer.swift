@@ -240,6 +240,12 @@ enum MCPServer {
         }
     }
 
+    /// Captures follow the format chosen in Settings, so read it from the data itself.
+    /// A JPEG starts with FF D8 FF, which is "/9j/" in base64.
+    static func mimeType(ofBase64 data: String) -> String {
+        data.hasPrefix("/9j/") ? "image/jpeg" : "image/png"
+    }
+
     /// Success: the details as text, plus the image itself for captures.
     /// Failure: the error object, flagged so the model knows the call failed.
     static func toolResult(_ reply: OlloClient.Reply) -> [String: Any] {
@@ -259,7 +265,7 @@ enum MCPServer {
         content.append(["type": "text", "text": OlloClient.serialize(object)])
 
         if let imageData {
-            content.append(["type": "image", "data": imageData, "mimeType": "image/png"])
+            content.append(["type": "image", "data": imageData, "mimeType": mimeType(ofBase64: imageData)])
         }
 
         return ["content": content, "isError": false]

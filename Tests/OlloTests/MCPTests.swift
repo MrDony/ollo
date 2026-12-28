@@ -185,6 +185,20 @@ struct MCPTests {
         #expect(!text.contains("image_base64"), "the image must not be duplicated in the text")
     }
 
+    @Test("A JPEG capture is labelled as JPEG")
+    func jpegCaptureIsLabelled() async throws {
+        let (server, socket) = try startServer()
+        defer { server.stop(); backend.cleanUp() }
+        backend.format = .jpeg
+
+        let replies = try await runMCP([initialize, call(2, "capture_display")], socket: socket)
+        let image = try #require(images(result(replies, id: 2)).first)
+        let data = try #require(Data(base64Encoded: image["data"] as? String ?? ""))
+
+        #expect(data.starts(with: [0xFF, 0xD8, 0xFF]))
+        #expect(image["mimeType"] as? String == "image/jpeg")
+    }
+
     @Test("Captures are downsized for the model by default, and the caller can override")
     func defaultMaxDimension() async throws {
         let (server, socket) = try startServer()
