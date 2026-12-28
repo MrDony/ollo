@@ -20,7 +20,29 @@ final class GlobalShortcutService {
             print("Ollo (GlobalShortcutService.swift): Unsupported shortcut key: \(key)")
             return nil
         }
-        print("Ollo (GlobalShortcutService.swift): Registering global shortcut \(modifiers) + \(key) with keyCode \(keyCode)")
+
+        return register(
+            keyCode: keyCode, carbonModifiers: Self.carbonModifiers(from: modifiers),
+            action: action)
+    }
+
+    func register(_ shortcut: Shortcut, action: @escaping () -> Void) -> UInt32? {
+        var names: [String] = []
+        if shortcut.modifiers.contains(.command) { names.append("command") }
+        if shortcut.modifiers.contains(.shift) { names.append("shift") }
+        if shortcut.modifiers.contains(.option) { names.append("option") }
+        if shortcut.modifiers.contains(.control) { names.append("control") }
+
+        return register(
+            keyCode: shortcut.keyCode, carbonModifiers: Self.carbonModifiers(from: names),
+            action: action)
+    }
+
+    private func register(
+        keyCode: UInt32,
+        carbonModifiers: UInt32,
+        action: @escaping () -> Void
+    ) -> UInt32? {
         installEventHandlerIfNeeded()
 
         let hotKeyID = EventHotKeyID(
@@ -33,14 +55,13 @@ final class GlobalShortcutService {
 
         let status = RegisterEventHotKey(
             keyCode,
-            Self.carbonModifiers(from: modifiers),
+            carbonModifiers,
             hotKeyID,
             GetApplicationEventTarget(),
             0,
             &hotKeyRef
         )
 
-        print("Ollo (GlobalShortcutService.swift): Registering global shortcut \(modifiers) + \(key) with ID \(hotKeyID.id)")
         guard status == noErr, let hotKeyRef else {
             print("Ollo (GlobalShortcutService.swift): Could not register global shortcut (\(status)).")
             return nil
@@ -49,7 +70,7 @@ final class GlobalShortcutService {
         hotKeysByID[hotKeyID.id] = hotKeyRef
         callbacks[hotKeyID.id] = action
 
-        print("Ollo (GlobalShortcutService.swift): Registered global shortcut \(modifiers) + \(key) with ID \(hotKeyID.id)")
+        print("Ollo (GlobalShortcutService.swift): Registered global shortcut with ID \(hotKeyID.id)")
         return hotKeyID.id
     }
 
@@ -155,49 +176,5 @@ final class GlobalShortcutService {
         ]
 
         return codes[key.lowercased()]
-    }
-
-    private static func keyCodeForKey(_ key: String) -> Int {
-        switch key {
-        case "a": 0
-        case "s": 1
-        case "d": 2
-        case "f": 3
-        case "h": 4
-        case "g": 5
-        case "z": 6
-        case "x": 7
-        case "c": 8
-        case "v": 9
-        case "b": 11
-        case "q": 12
-        case "w": 13
-        case "e": 14
-        case "r": 15
-        case "y": 16
-        case "t": 17
-        case "1": 18
-        case "2": 19
-        case "3": 20
-        case "4": 21
-        case "6": 22
-        case "5": 23
-        case "=": 24
-        case "9": 25
-        case "7": 26
-        case "-": 27
-        case "8": 28
-        case "0": 29
-        case "o": 31
-        case "u": 32
-        case "i": 34
-        case "p": 35
-        case "l": 37
-        case "j": 38
-        case "k": 40
-        case "n": 45
-        case "m": 46
-        default: -1
-        }
     }
 }

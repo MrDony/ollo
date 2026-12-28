@@ -27,7 +27,7 @@ struct AppConfig: Decodable {
     let region: RegionSettings
     let agent: AgentSettings
     let settings: SettingsPageSettings
-    let shortcuts: ShortcutSettings
+    let menuBar: MenuBarSettings
     let copyMode: CopyModeSettings
     let window: WindowSettings
     let controls: Controls
@@ -72,6 +72,14 @@ struct CaptureSettings: Decodable {
     let invalidRegionMessage: String
 }
 
+struct MenuBarSettings: Decodable {
+    let open: String
+    let capture: String
+    let library: String
+    let settings: String
+    let quit: String
+}
+
 struct SettingsPageSettings: Decodable {
     let formatLabel: String
     let cursorLabel: String
@@ -82,6 +90,15 @@ struct SettingsPageSettings: Decodable {
     let folderPrompt: String
     let generalHeading: String
     let loginLabel: String
+    let menuBarLabel: String
+    let shortcutsHeading: String
+    let openShortcutLabel: String
+    let captureShortcutLabel: String
+    let shortcutChange: String
+    let shortcutRecording: String
+    let shortcutNeedsModifier: String
+    let shortcutAlreadyUsed: String
+    let shortcutRefused: String
     let on: String
     let off: String
     let captureHeading: String
@@ -170,13 +187,6 @@ struct LibrarySettings: Decodable {
     let fileSizeLabel: String
     let closeButton: String
     let pageSize: Int
-}
-
-struct ShortcutSettings: Decodable {
-    let showOlloKey: String
-    let captureScreenKey: String
-    let modifierKeys: [String]
-    let showOlloModifiers: [String]
 }
 
 struct CopyModeSettings: Decodable {

@@ -61,7 +61,8 @@ def defaults(*args):
 
 
 # Settings the test changes. They are put back exactly as they were.
-TOUCHED = ("captureQuality", "extraBlockedApps", "copyModeEnabled", "imageFormat", "showsCursor", "screenshotFolder")
+TOUCHED = ("captureQuality", "extraBlockedApps", "copyModeEnabled", "imageFormat", "showsCursor", "screenshotFolder",
+           "shortcut.openOllo", "shortcut.captureScreen", "showsMenuBarIcon")
 
 
 def read_settings():
@@ -184,7 +185,8 @@ def main():
         close_launcher()
 
         # Known starting state: Ollo's own folder, PNG, no user-blocked apps.
-        for key in ("screenshotFolder", "imageFormat", "extraBlockedApps"):
+        for key in ("screenshotFolder", "imageFormat", "extraBlockedApps",
+                    "shortcut.openOllo", "shortcut.captureScreen"):
             defaults("delete", DOMAIN, key)
 
         # ---- opening and closing
@@ -211,6 +213,22 @@ def main():
         check("Left stops at low", defaults("read", DOMAIN, "captureQuality") == "low")
         u("key", "right", "key", "right", "key", "right")
         check("Right three times ends at high", defaults("read", DOMAIN, "captureQuality") == "high")
+
+        # ---- settings: change a shortcut and put it back
+        # Count from the very top: the first rows are fixed.
+        u(*["key", "up"] * 30, *["key", "down"] * 4)
+        u("key", "return", "key", "k", "ctrl", "opt", "wait", 0.4)
+        shot("settings_shortcut")
+        check("recording saves the new shortcut", defaults("read", DOMAIN, "shortcut.openOllo") != "")
+        u("key", "escape", "key", "escape")
+        time.sleep(0.4)
+        u("hotkey", "k")
+        check("the new shortcut opens the launcher", front() == "dev.ollo.Ollo", front())
+        u("key", "s", "cmd", "wait", 0.4, *["key", "up"] * 30, *["key", "down"] * 4)
+        u("key", "left", "wait", 0.3)
+        check("Left resets the shortcut", defaults("read", DOMAIN, "shortcut.openOllo") == "")
+        u("key", "return", "key", "escape", "wait", 0.3)
+        check("Escape while recording keeps the launcher open", front() == "dev.ollo.Ollo")
 
         # ---- settings: add and remove a blocked app with the keyboard only
         # To "Block an app": go to the last row, then one up. Never count rows from the top;

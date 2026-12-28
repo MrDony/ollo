@@ -32,7 +32,7 @@ let keyCodes: [String: CGKeyCode] = [
     "1": 18, "2": 19, "3": 20, "4": 21, "5": 23, "6": 22, "7": 26, "8": 28, "9": 25, "0": 29,
 ]
 
-let commands: Set<String> = ["open", "key", "type", "click", "drag", "wait", "shot", "front"]
+let commands: Set<String> = ["open", "hotkey", "key", "type", "click", "drag", "wait", "shot", "front"]
 
 func frontApp() -> String {
     NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?"
@@ -115,6 +115,13 @@ while index < tokens.count {
     switch command {
     case "open":
         press(keyCodes["space"]!, flags: .maskAlternate)
+        pause(0.6)
+
+    // A global shortcut under test, sent while another app is frontmost. Only ⌃⌥ letters,
+    // which are harmless if Ollo does not catch them.
+    case "hotkey":
+        guard let code = keyCodes[next().lowercased()] else { fputs("unknown key\n", stderr); exit(2) }
+        press(code, flags: [.maskControl, .maskAlternate])
         pause(0.6)
 
     case "key":

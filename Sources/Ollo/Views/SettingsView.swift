@@ -16,6 +16,11 @@ struct SettingsView: View {
     @State private var format = SettingsStore.shared.imageFormat
     @State private var showsCursor = SettingsStore.shared.showsCursor
     @State private var launchAtLogin = LoginItem.isEnabled
+    @State private var showsMenuBarIcon = SettingsStore.shared.showsMenuBarIcon
+    @State private var shortcuts = Self.currentShortcuts()
+    @State private var recording: ShortcutAction?
+    /// Why the last keys were not accepted, and for which shortcut.
+    @State private var shortcutNote: (action: ShortcutAction, text: String)?
     @State private var folderPath = StorageLocation.directory().path
     @State private var focus: Row = .quality
     @FocusState private var fieldFocused: Bool
@@ -25,7 +30,9 @@ struct SettingsView: View {
         case format
         case cursor
         case folder
+        case shortcut(ShortcutAction)
         case login
+        case menuBar
         case program(String)
         case blocked(String)
         case addBlocked
@@ -39,7 +46,9 @@ struct SettingsView: View {
     }
 
     private var rows: [Row] {
-        [.quality, .format, .cursor, .folder, .login]
+        [.quality, .format, .cursor, .folder]
+            + ShortcutAction.allCases.map(Row.shortcut)
+            + [.login, .menuBar]
             + approvedPrograms.map(Row.program)
             + extraBlocked.map(Row.blocked)
             + [.addBlocked, .activityLog]
@@ -59,8 +68,16 @@ struct SettingsView: View {
                             folderRow
                         }
 
+                        section(config.shortcutsHeading) {
+                            ForEach(ShortcutAction.allCases, id: \.self) { action in
+                                shortcutRow(action)
+                            }
+                        }
+
                         section(config.generalHeading) {
                             toggleRow(.login, label: config.loginLabel, isOn: launchAtLogin)
+                            toggleRow(
+                                .menuBar, label: config.menuBarLabel, isOn: showsMenuBarIcon)
                         }
 
                         section(config.aiAccessHeading) {
@@ -120,6 +137,24 @@ struct SettingsView: View {
         .onChange(of: showsCursor) { _, newValue in
             SettingsStore.shared.showsCursor = newValue
         }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .olloShortcutRejected)
+        ) { notification in
+            guard let action = recording, let problem = notification.object as? ShortcutProblem
+            else { return }
+
+            shortcutNote = (action, text(for: problem))
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .olloShortcutRecordingEnded)
+        ) { notification in
+            shortcutNote =
+                notification.object == nil
+                ? nil : recording.map { ($0, config.shortcutRefused) }
+            recording = nil
+            shortcuts = Self.currentShortcuts()
+        }
+        .onDisappear { stopRecording() }
         .onChange(of: isEditing) { _, editing in
             fieldFocused = editing
 
@@ -206,6 +241,7 @@ struct SettingsView: View {
         .contentShape(Rectangle())
         .id(row)
         .onTapGesture {
+            stopRecording()
             focus = row
             activate(row)
         }
@@ -325,6 +361,71 @@ struct SettingsView: View {
         }
     }
 
+    private func shortcutRow(_ action: ShortcutAction) -> some View {
+        let row = Row.shortcut(action)
+
+        return rowBox(row) {
+            Text(
+                action == .openOllo ? config.openShortcutLabel : config.captureShortcutLabel
+            )
+            .font(.system(size: 13, weight: .medium))
+
+            Spacer(minLength: 8)
+
+            if let note = shortcutNote, note.action == action {
+                Text(note.text)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.orange)
+            } else if focus == row && recording == nil {
+                Text(config.shortcutChange)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(accent)
+            }
+
+            chipLabel(
+                recording == action
+                    ? config.shortcutRecording
+                    : (shortcuts[action] ?? action.defaultShortcut).display,
+                selected: recording == action
+            )
+        }
+    }
+
+    private static func currentShortcuts() -> [ShortcutAction: Shortcut] {
+        Dictionary(
+            uniqueKeysWithValues: ShortcutAction.allCases.map {
+                ($0, SettingsStore.shared.shortcut(for: $0))
+            })
+    }
+
+    private func text(for problem: ShortcutProblem) -> String {
+        switch problem {
+        case .needsModifier: config.shortcutNeedsModifier
+        case .alreadyUsed: config.shortcutAlreadyUsed
+        }
+    }
+
+    private func stopRecording() {
+        guard recording != nil else { return }
+
+        NotificationCenter.default.post(name: .olloRecordShortcut, object: nil)
+    }
+
+    private func resetShortcut(_ action: ShortcutAction) {
+        let store = SettingsStore.shared
+        let shortcut = action.defaultShortcut
+
+        if let problem = store.problem(with: shortcut, for: action) {
+            shortcutNote = (action, text(for: problem))
+            return
+        }
+
+        store.setShortcut(shortcut, for: action)
+        shortcuts = Self.currentShortcuts()
+        shortcutNote = nil
+        NotificationCenter.default.post(name: .olloShortcutsChanged, object: nil)
+    }
+
     private func chipLabel(_ text: String, selected: Bool) -> some View {
         Text(text)
             .font(.system(size: 11, weight: .semibold))
@@ -400,6 +501,7 @@ struct SettingsView: View {
         }
 
         focus = all[min(max(index + offset, 0), all.count - 1)]
+        shortcutNote = nil
     }
 
     /// ← and → on the focused row.
@@ -411,6 +513,9 @@ struct SettingsView: View {
         case .login: setToggle(.login, offset > 0)
         case .folder:
             if offset < 0 { resetFolder() }
+        case .menuBar: setToggle(.menuBar, offset > 0)
+        case .shortcut(let action):
+            if offset < 0 { resetShortcut(action) }
         default: break
         }
     }
@@ -422,6 +527,10 @@ struct SettingsView: View {
         case .login:
             LoginItem.set(value)
             launchAtLogin = LoginItem.isEnabled  // what the system actually says
+        case .menuBar:
+            showsMenuBarIcon = value
+            SettingsStore.shared.showsMenuBarIcon = value
+            NotificationCenter.default.post(name: .olloMenuBarSettingChanged, object: nil)
         default: break
         }
     }
@@ -468,6 +577,16 @@ struct SettingsView: View {
 
         case .login:
             setToggle(.login, !launchAtLogin)
+            return
+
+        case .menuBar:
+            setToggle(.menuBar, !showsMenuBarIcon)
+            return
+
+        case .shortcut(let action):
+            shortcutNote = nil
+            recording = action
+            NotificationCenter.default.post(name: .olloRecordShortcut, object: action.rawValue)
             return
 
         case .folder:

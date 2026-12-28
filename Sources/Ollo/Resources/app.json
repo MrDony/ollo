@@ -29,6 +29,15 @@
         "folderPrompt": "Choose",
         "generalHeading": "General",
         "loginLabel": "Launch at login",
+        "menuBarLabel": "Menu bar icon",
+        "shortcutsHeading": "Shortcuts",
+        "openShortcutLabel": "Open Ollo",
+        "captureShortcutLabel": "Capture screen",
+        "shortcutChange": "↵ change   ← reset",
+        "shortcutRecording": "Press keys  ·  esc cancels",
+        "shortcutNeedsModifier": "Add ⌃ or ⌥",
+        "shortcutAlreadyUsed": "Already used by Ollo",
+        "shortcutRefused": "macOS refused it",
         "on": "On",
         "off": "Off",
         "lowTitle": "Low",
@@ -46,6 +55,13 @@
         "auditOpen": "AI activity log",
         "keysHint": "↑↓ move   ←→ change   ↵ select   esc back",
         "openHint": "⌘ S"
+    },
+    "menuBar": {
+        "open": "Open Ollo",
+        "capture": "Capture Screen",
+        "library": "Screenshot Library",
+        "settings": "Settings",
+        "quit": "Quit Ollo"
     },
     "agent": {
         "blockedApps": [
@@ -135,17 +151,6 @@
         "fileSizeLabel": "File Size",
         "closeButton": "Close",
         "pageSize": 40
-    },
-    "shortcuts": {
-        "showOlloKey": "space",
-        "captureScreenKey": "1",
-        "modifierKeys": [
-            "command",
-            "shift"
-        ],
-        "showOlloModifiers": [
-            "option"
-        ]
     },
     "copyMode": {
         "enabledLabel": "Copy Mode On",

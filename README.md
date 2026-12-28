@@ -96,12 +96,10 @@ Sources/Ollo/
 
 ## Roadmap
 
-Built: region capture, display and window capture, screenshot library with search, text search, editor, rename and Trash, settings, AI access (CLI and MCP), `Ollo.app` packaging.
+Built: region capture, display and window capture, screenshot library with search, text search, menu bar icon, configurable shortcuts, editor, rename and Trash, settings, AI access (CLI and MCP), `Ollo.app` packaging.
 
 Not built yet:
 
-- [ ] Configurable shortcuts.
-- [ ] Tell minimized windows apart from windows on other desktops.
 - [ ] Notes, tags and project organisation.
 
 ## Development
@@ -120,7 +118,7 @@ swift run Ollo
 
 ## License
 
-No license has been selected yet. Until one is added, all rights remain with the copyright holder.
+[MIT](LICENSE)
 
 ## Building Ollo.app
 
@@ -144,7 +142,17 @@ on, quit and reopen Ollo.
 ## Settings
 
 ⌘S opens Settings; everything works from the keyboard (↑↓ move, ←→ change, ↵ act).
-Quality, format (PNG or JPG), show cursor, screenshot folder (↵ chooses, ← resets), launch at login, AI access, blocked apps and the AI activity log.
+Quality, format (PNG or JPG), show cursor, screenshot folder (↵ chooses, ← resets), shortcuts, launch at login, menu bar icon, AI access, blocked apps and the AI activity log.
+
+### Shortcuts
+
+⌥Space opens Ollo and ⇧⌘1 captures the screen. To change one, select it in Settings, press ↵ and then the new keys (← goes back to the default). A shortcut needs ⌃ or ⌥, ⌘ with ⇧, ⌘Space, or a function key.
+
+Using Raycast, Alfred or Spotlight on ⌥Space? macOS does not report that another app has the same keys, so both may open: pick a different shortcut in one of them.
+
+### Menu bar
+
+Ollo's icon in the menu bar shows that it is running, and opens the launcher, the library and Settings, captures the screen, or quits. It can be switched off in Settings.
 
 ## Adjusting a region
 

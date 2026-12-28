@@ -22,6 +22,8 @@ struct SettingsStore: @unchecked Sendable {
         static let imageFormat = "imageFormat"
         static let showsCursor = "showsCursor"
         static let screenshotFolder = "screenshotFolder"
+        static let showsMenuBarIcon = "showsMenuBarIcon"
+        static let shortcutPrefix = "shortcut."
     }
 
     var captureQuality: CaptureQuality {
@@ -65,5 +67,39 @@ struct SettingsStore: @unchecked Sendable {
             if let newValue { defaults.set(newValue, forKey: Key.screenshotFolder) }
             else { defaults.removeObject(forKey: Key.screenshotFolder) }
         }
+    }
+
+    var showsMenuBarIcon: Bool {
+        get { defaults.object(forKey: Key.showsMenuBarIcon) as? Bool ?? true }
+        nonmutating set { defaults.set(newValue, forKey: Key.showsMenuBarIcon) }
+    }
+
+    func shortcut(for action: ShortcutAction) -> Shortcut {
+        defaults.data(forKey: Key.shortcutPrefix + action.rawValue)
+            .flatMap { try? JSONDecoder().decode(Shortcut.self, from: $0) }
+            ?? action.defaultShortcut
+    }
+
+    func setShortcut(_ shortcut: Shortcut, for action: ShortcutAction) {
+        let key = Key.shortcutPrefix + action.rawValue
+
+        if shortcut == action.defaultShortcut {
+            defaults.removeObject(forKey: key)
+        } else if let data = try? JSONEncoder().encode(shortcut) {
+            defaults.set(data, forKey: key)
+        }
+    }
+
+    /// Why `shortcut` cannot be used for `action`, or nil if it can.
+    func problem(with shortcut: Shortcut, for action: ShortcutAction) -> ShortcutProblem? {
+        if !shortcut.isSafeGlobally { return .needsModifier }
+
+        let taken = ShortcutAction.allCases.contains { other in
+            let existing = self.shortcut(for: other)
+            return other != action && existing.keyCode == shortcut.keyCode
+                && existing.modifiers == shortcut.modifiers
+        }
+
+        return taken ? .alreadyUsed : nil
     }
 }

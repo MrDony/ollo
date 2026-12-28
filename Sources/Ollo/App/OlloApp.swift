@@ -47,6 +47,10 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
     private let regionSelection = RegionSelectionController()
     private let toastHUD = ToastHUDController()
     private var agentServer: AgentServer?
+    private let statusItem = StatusItemController()
+    private var globalHotKeyIDs: [ShortcutAction: UInt32] = [:]
+    /// The shortcut whose new keys Settings is waiting for.
+    private var recordingShortcut: ShortcutAction?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Flush the log line by line, so it is live when output goes to a file.
@@ -57,21 +61,9 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         createOlloPanel()
 
-        let shortcuts = AppConfig.shared.shortcuts
-
-        _ = shortcutService.register(
-            key: shortcuts.showOlloKey,
-            modifiers: shortcuts.showOlloModifiers
-        ) {
-            self.toggleOllo()
-        }
-
-        _ = shortcutService.register(
-            key: shortcuts.captureScreenKey,
-            modifiers: shortcuts.modifierKeys
-        ) {
-            self.captureMainScreen()
-        }
+        _ = registerGlobalHotKeys()
+        configureStatusItem()
+        observeShortcutSettings()
 
         NotificationCenter.default.addObserver(
             forName: .olloDismissRequested,
@@ -171,9 +163,158 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    // MARK: - Shortcuts
+
+    /// False if macOS refused one of them.
+    private func registerGlobalHotKeys() -> Bool {
+        unregisterGlobalHotKeys()
+
+        for action in ShortcutAction.allCases {
+            globalHotKeyIDs[action] = shortcutService.register(
+                SettingsStore.shared.shortcut(for: action)
+            ) { [weak self] in
+                switch action {
+                case .openOllo: self?.toggleOllo()
+                case .captureScreen: self?.captureMainScreen()
+                }
+            }
+        }
+
+        return globalHotKeyIDs.count == ShortcutAction.allCases.count
+    }
+
+    private func unregisterGlobalHotKeys() {
+        globalHotKeyIDs.values.forEach { shortcutService.unregister(id: $0) }
+        globalHotKeyIDs = [:]
+    }
+
+    private func observeShortcutSettings() {
+        let center = NotificationCenter.default
+
+        center.addObserver(forName: .olloRecordShortcut, object: nil, queue: .main) {
+            [weak self] note in
+            let action = (note.object as? String).flatMap(ShortcutAction.init(rawValue:))
+            MainActor.assumeIsolated {
+                guard let self else { return }
+
+                if let action {
+                    self.beginRecording(action)
+                } else {
+                    self.endRecording()
+                }
+            }
+        }
+
+        center.addObserver(forName: .olloShortcutsChanged, object: nil, queue: .main) {
+            [weak self] _ in
+            MainActor.assumeIsolated {
+                _ = self?.registerGlobalHotKeys()
+            }
+        }
+
+        center.addObserver(forName: .olloMenuBarSettingChanged, object: nil, queue: .main) {
+            [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.statusItem.setVisible(SettingsStore.shared.showsMenuBarIcon)
+            }
+        }
+    }
+
+    /// Every hotkey is released while recording, so the pressed keys reach Settings
+    /// instead of running a command.
+    private func beginRecording(_ action: ShortcutAction) {
+        guard isShowingOllo else { return }
+
+        recordingShortcut = action
+        unregisterGlobalHotKeys()
+        unregisterEscapeHotKey()
+        unregisterCopyModeHotKey()
+    }
+
+    private func endRecording(refused: Bool = false) {
+        guard recordingShortcut != nil else { return }
+
+        recordingShortcut = nil
+        _ = registerGlobalHotKeys()
+        registerEscapeHotKey()
+        registerCopyModeHotKey()
+
+        NotificationCenter.default.post(
+            name: .olloShortcutRecordingEnded, object: refused ? "refused" : nil)
+    }
+
+    private func record(_ event: NSEvent) {
+        guard let action = recordingShortcut else { return }
+
+        if event.keyCode == 53 {  // Escape
+            endRecording()
+            return
+        }
+
+        let keyCode = UInt32(event.keyCode)
+        let flags = event.modifierFlags
+        var modifiers: Shortcut.Modifiers = []
+        if flags.contains(.command) { modifiers.insert(.command) }
+        if flags.contains(.shift) { modifiers.insert(.shift) }
+        if flags.contains(.option) { modifiers.insert(.option) }
+        if flags.contains(.control) { modifiers.insert(.control) }
+
+        guard
+            let key = Shortcut.namedKeys[keyCode]
+                ?? event.characters(byApplyingModifiers: [])?.uppercased(),
+            !key.isEmpty
+        else { return }
+
+        let shortcut = Shortcut(keyCode: keyCode, modifiers: modifiers, key: key)
+        let store = SettingsStore.shared
+
+        if let problem = store.problem(with: shortcut, for: action) {
+            // Keep waiting for a usable combination.
+            NotificationCenter.default.post(name: .olloShortcutRejected, object: problem)
+            return
+        }
+
+        let previous = store.shortcut(for: action)
+        store.setShortcut(shortcut, for: action)
+
+        if registerGlobalHotKeys() {
+            endRecording()
+        } else {
+            store.setShortcut(previous, for: action)
+            endRecording(refused: true)
+        }
+    }
+
+    // MARK: - Menu bar
+
+    private func configureStatusItem() {
+        statusItem.open = { [weak self] in self?.showLauncher(then: nil) }
+        statusItem.openLibrary = { [weak self] in
+            self?.showLauncher(then: .olloOpenScreenshotsLibrary)
+        }
+        statusItem.openSettings = { [weak self] in
+            self?.showLauncher(then: .olloOpenSettings)
+        }
+        statusItem.capture = { [weak self] in
+            self?.dismissOllo()
+            self?.captureMainScreen()
+        }
+        statusItem.setVisible(SettingsStore.shared.showsMenuBarIcon)
+    }
+
+    private func showLauncher(then page: Notification.Name?) {
+        guard let panel = olloPanel else { return }
+
+        showOllo(panel)
+
+        if let page {
+            NotificationCenter.default.post(name: page, object: nil)
+        }
+    }
+
     // MARK: - Global capture shortcut
 
-    /// ⌘⇧1: capture the main display, whether or not the launcher is open.
+    /// Capture the main display, whether or not the launcher is open.
     private func captureMainScreen() {
         Task { @MainActor in
             do {
@@ -252,6 +393,29 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
         escapeHotKeyID = nil
     }
 
+    private func registerCopyModeHotKey() {
+        guard copyModeHotKeyID == nil else { return }
+
+        let copyMode = AppConfig.shared.copyMode
+
+        copyModeHotKeyID = shortcutService.register(
+            key: copyMode.shortcutKey,
+            modifiers: copyMode.shortcutModifiers
+        ) {
+            NotificationCenter.default.post(
+                name: .olloCommandCPressed,
+                object: nil
+            )
+        }
+    }
+
+    private func unregisterCopyModeHotKey() {
+        guard let id = copyModeHotKeyID else { return }
+
+        shortcutService.unregister(id: id)
+        copyModeHotKeyID = nil
+    }
+
     private func createOlloPanel() {
 
         let panel = OlloPanel(
@@ -308,7 +472,7 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
 
         navigationKeyMonitor = NSEvent.addLocalMonitorForEvents(
             matching: .keyDown
-        ) { event in
+        ) { [weak self] event in
             let isOlloKeyWindow = NSApp.keyWindow?.title == "Ollo"
 
             print(
@@ -319,6 +483,15 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
             guard isOlloKeyWindow else {
                 return event
             }
+
+            // Local monitors run on the main thread.
+            let recorded = MainActor.assumeIsolated { () -> Bool in
+                guard let self, self.recordingShortcut != nil else { return false }
+                self.record(event)
+                return true
+            }
+
+            if recorded { return nil }
 
             let direction: String
 
@@ -464,19 +637,7 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
 
         registerEscapeHotKey()
 
-        if copyModeHotKeyID == nil {
-            let copyMode = AppConfig.shared.copyMode
-
-            copyModeHotKeyID = shortcutService.register(
-                key: copyMode.shortcutKey,
-                modifiers: copyMode.shortcutModifiers
-            ) {
-                NotificationCenter.default.post(
-                    name: .olloCommandCPressed,
-                    object: nil
-                )
-            }
-        }
+        registerCopyModeHotKey()
 
         print("Ollo (OlloApp.swift): Show complete.")
     }
@@ -487,14 +648,12 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
         guard isShowingOllo else { return }
 
         isShowingOllo = false
+        endRecording()
         removeOutsideClickMonitor()
         regionSelection.cancel()
         unregisterEscapeHotKey()
 
-        if let id = copyModeHotKeyID {
-            shortcutService.unregister(id: id)
-            copyModeHotKeyID = nil
-        }
+        unregisterCopyModeHotKey()
 
         olloPanel?.orderOut(nil)
 
@@ -617,6 +776,22 @@ extension Notification.Name {
 
     static let olloOpenSettings =
         Notification.Name("ollo.openSettings")
+
+    /// Object: a `ShortcutAction` raw value to start recording, nil to stop.
+    static let olloRecordShortcut =
+        Notification.Name("ollo.recordShortcut")
+
+    static let olloShortcutRejected =
+        Notification.Name("ollo.shortcutRejected")
+
+    static let olloShortcutRecordingEnded =
+        Notification.Name("ollo.shortcutRecordingEnded")
+
+    static let olloShortcutsChanged =
+        Notification.Name("ollo.shortcutsChanged")
+
+    static let olloMenuBarSettingChanged =
+        Notification.Name("ollo.menuBarSettingChanged")
 
     static let olloRegionSelected =
         Notification.Name("ollo.regionSelected")
