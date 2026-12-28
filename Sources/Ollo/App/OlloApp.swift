@@ -334,6 +334,14 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
                     object: nil
                 )
                 return nil
+            case 51 where event.modifierFlags.contains(.command):
+                NotificationCenter.default.post(
+                    name: .olloTrashSelectedScreenshot, object: nil)
+                return nil
+            case 45 where event.modifierFlags.contains(.command):
+                NotificationCenter.default.post(
+                    name: .olloRenameSelectedScreenshot, object: nil)
+                return nil
             case 51:
                 if let firstResponder = NSApp.keyWindow?.firstResponder,
                     firstResponder is NSTextView || firstResponder is NSTextField
@@ -554,6 +562,12 @@ extension Notification.Name {
 
     static let olloScreenshotSaved =
         Notification.Name("ollo.screenshotSaved")
+
+    static let olloTrashSelectedScreenshot =
+        Notification.Name("ollo.trashSelectedScreenshot")
+
+    static let olloRenameSelectedScreenshot =
+        Notification.Name("ollo.renameSelectedScreenshot")
 
     static let olloOpenEditor =
         Notification.Name("ollo.openEditor")

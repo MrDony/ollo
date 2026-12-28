@@ -159,6 +159,8 @@ In the library, press ⌘E on a screenshot. It opens in its own window:
 
 The original file is never changed.
 
+In the library, ⌘N renames the selected screenshot and ⌘⌫ moves it to the Trash (never a permanent delete).
+
 ## AI access
 
 Ollo can take screenshots for AI tools on this Mac. Everything stays local: requests go

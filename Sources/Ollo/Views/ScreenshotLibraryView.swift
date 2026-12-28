@@ -2,6 +2,11 @@ import AppKit
 import SwiftUI
 
 struct ScreenshotLibraryView: View {
+    /// True while the name is being typed, so Escape cancels that first.
+    @Binding var isEditing: Bool
+    @State private var renameText = ""
+    @State private var problem: String?
+    @FocusState private var renameFocused: Bool
     @State private var screenshots: [ScreenshotRecord] = []
     @State private var selectedScreenshot: ScreenshotRecord?
     @State private var loadError: String?
@@ -94,6 +99,18 @@ struct ScreenshotLibraryView: View {
             Task { await reloadScreenshots() }
         }
         .onReceive(
+            NotificationCenter.default.publisher(for: .olloTrashSelectedScreenshot)
+        ) { _ in trashSelected() }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .olloRenameSelectedScreenshot)
+        ) { _ in beginRename() }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .olloConfirmSelection)
+        ) { _ in if isEditing { commitRename() } }
+        .onChange(of: isEditing) { _, editing in
+            if !editing { problem = nil }
+        }
+        .onReceive(
             NotificationCenter.default.publisher(for: .olloEditSelectedScreenshot)
         ) { _ in
             guard let selectedScreenshot else { return }
@@ -102,7 +119,7 @@ struct ScreenshotLibraryView: View {
         .onReceive(
             NotificationCenter.default.publisher(for: .olloNavigateSelection)
         ) { notification in
-            guard let direction = notification.object as? String else { return }
+            guard !isEditing, let direction = notification.object as? String else { return }
 
             switch direction {
             case AppConfig.shared.controls.directionDown:
@@ -266,6 +283,12 @@ struct ScreenshotLibraryView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
+                    Button { beginRename() } label: {
+                        Text("⌘N Rename").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Button { trashSelected() } label: {
+                        Text("⌘⌫ Trash").font(.caption).foregroundStyle(.secondary)
+                    }
                 }
             } else {
                 ContentUnavailableView(
@@ -282,9 +305,26 @@ struct ScreenshotLibraryView: View {
         _ screenshot: ScreenshotRecord
     ) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(screenshot.fileName)
-                .font(.headline)
-                .lineLimit(1)
+            if isEditing {
+                TextField("Name", text: $renameText)
+                    .textFieldStyle(.plain)
+                    .font(.headline)
+                    .focused($renameFocused)
+                    .padding(6)
+                    .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(Color(red: 0.52, green: 0.47, blue: 0.95), lineWidth: 1))
+                if let problem {
+                    Text(problem).font(.caption).foregroundStyle(.red.opacity(0.9))
+                } else {
+                    Text("↵ save · esc cancel").font(.caption).foregroundStyle(.secondary)
+                }
+            } else {
+                Text(screenshot.fileName)
+                    .font(.headline)
+                    .lineLimit(1)
+            }
 
             Text(
                 "\(config.dateLabel): "
@@ -354,6 +394,48 @@ struct ScreenshotLibraryView: View {
             selectedScreenshot = nil
             loadError = error.localizedDescription
         }
+    }
+
+    private func beginRename() {
+        guard let selectedScreenshot, !isEditing else { return }
+        renameText = selectedScreenshot.url.deletingPathExtension().lastPathComponent
+        problem = nil
+        isEditing = true
+        DispatchQueue.main.async { renameFocused = true }
+    }
+
+    private func commitRename() {
+        guard let current = selectedScreenshot else { return }
+        do {
+            let newURL = try ScreenshotFileOps.rename(current.url, to: renameText)
+            if let index = screenshots.firstIndex(where: { $0.id == current.id }) {
+                let renamed = ScreenshotRecord(url: newURL, date: current.date, fileSize: current.fileSize)
+                screenshots[index] = renamed
+                selectedScreenshot = renamed
+            }
+            problem = nil
+            isEditing = false
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+
+    private func trashSelected() {
+        guard !isEditing, let current = selectedScreenshot,
+            let index = screenshots.firstIndex(where: { $0.id == current.id })
+        else { return }
+        do {
+            try ScreenshotFileOps.trash(current.url)
+        } catch {
+            GeneralUtils.generateToast(
+                title: "Couldn't move to Trash", message: error.localizedDescription, type: "error")
+            return
+        }
+        screenshots.remove(at: index)
+        // Select the one that took its place, or the last one.
+        selectedScreenshot = screenshots.isEmpty ? nil : screenshots[min(index, screenshots.count - 1)]
+        GeneralUtils.generateToast(
+            title: "Moved to Trash", message: current.fileName, type: "info")
     }
 
     private func copyImage(at url: URL) {

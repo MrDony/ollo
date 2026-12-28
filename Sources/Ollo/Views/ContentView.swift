@@ -14,6 +14,7 @@ struct ContentView: View {
     @State private var searchQuery = ""
     @State private var showingLibrary = false
     @State private var showingSettings = false
+    @State private var libraryEditing = false
     @State private var settingsEditing = false
     @State private var toast: ToastPayload?
     @State private var selectedAction: CaptureAction = .window
@@ -208,6 +209,8 @@ struct ContentView: View {
             // Escape first ends typing in Settings, and only then leaves it.
             if showingSettings && settingsEditing {
                 settingsEditing = false
+            } else if showingLibrary && libraryEditing {
+                libraryEditing = false
             } else if showingWindowPicker || showingDisplayPicker || showingLibrary || showingSettings {
                 goBackIfRequired()
             } else {
@@ -340,7 +343,7 @@ struct ContentView: View {
     }
 
     private var libraryView: some View {
-        ScreenshotLibraryView()
+        ScreenshotLibraryView(isEditing: $libraryEditing)
             .transition(.opacity.combined(with: .move(edge: .trailing)))
     }
 
@@ -613,6 +616,7 @@ struct ContentView: View {
             return
         }
         if showingLibrary {
+            libraryEditing = false
             withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
                 showingLibrary = false
                 searchQuery = ""
