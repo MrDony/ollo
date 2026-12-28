@@ -1,0 +1,50 @@
+import AppKit
+import ImageIO
+import SwiftUI
+
+/// Opens screenshots in their own normal window, apart from the launcher panel.
+@MainActor
+final class EditorWindowController: NSObject, NSWindowDelegate {
+    static let shared = EditorWindowController()
+
+    private var windows: [URL: NSWindow] = [:]
+
+    func open(url: URL) {
+        let key = url.standardizedFileURL
+        if let existing = windows[key] {
+            existing.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+
+        guard
+            let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+            let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+        else {
+            GeneralUtils.generateToast(
+                title: "Can't open", message: url.lastPathComponent, type: "error")
+            return
+        }
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1100, height: 760),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered, defer: false)
+        window.title = "Edit · \(url.lastPathComponent)"
+        window.isReleasedWhenClosed = false
+        window.contentMinSize = NSSize(width: 720, height: 480)
+        window.delegate = self
+        window.contentView = NSHostingView(
+            rootView: EditorView(sourceURL: url, base: image) { [weak window] in window?.close() })
+        window.center()
+        windows[key] = window
+
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let closing = notification.object as? NSWindow else { return }
+        windows = windows.filter { $0.value !== closing }
+    }
+}

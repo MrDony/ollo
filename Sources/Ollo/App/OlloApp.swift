@@ -84,6 +84,16 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
         }
 
         NotificationCenter.default.addObserver(
+            forName: .olloOpenEditor, object: nil, queue: .main
+        ) { [weak self] note in
+            guard let url = note.object as? URL else { return }
+            MainActor.assumeIsolated {
+                self?.dismissOllo(restoreFocus: false)
+                EditorWindowController.shared.open(url: url)
+            }
+        }
+
+        NotificationCenter.default.addObserver(
             forName: .olloStartRegionSelection,
             object: nil,
             queue: .main
@@ -339,6 +349,12 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
                     object: nil
                 )
                 return nil
+            case 14 where event.modifierFlags.contains(.command):
+                NotificationCenter.default.post(
+                    name: .olloEditSelectedScreenshot,
+                    object: nil
+                )
+                return nil
             case 15 where event.modifierFlags.contains(.command):
                 NotificationCenter.default.post(
                     name: .olloOpenScreenshotsLibrary,
@@ -532,6 +548,12 @@ extension Notification.Name {
 
     static let olloOpenSelectedScreenshot =
         Notification.Name("ollo.openSelectedScreenshot")
+
+    static let olloEditSelectedScreenshot =
+        Notification.Name("ollo.editSelectedScreenshot")
+
+    static let olloOpenEditor =
+        Notification.Name("ollo.openEditor")
 
     static let olloOpenScreenshotsLibrary =
         Notification.Name("ollo.openScreenshotsLibrary")

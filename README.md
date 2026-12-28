@@ -142,6 +142,23 @@ Settings > Privacy & Security the first time it opens. Building from source avoi
 The first capture asks macOS for Screen Recording permission for `Ollo`. After you turn it
 on, quit and reopen Ollo.
 
+## Editing screenshots
+
+In the library, press ⌘E on a screenshot. It opens in its own window:
+
+| Key | Does |
+|---|---|
+| R / A / T / C | Box, arrow, text, crop |
+| 1–6 | Colour |
+| ⌘R | Rotate 90° |
+| ⌘Z / ⇧⌘Z | Undo / redo |
+| X | Clear the crop |
+| ⌘S | Save a copy next to the original (`name edited.png`) |
+| ⌘C | Copy the edited image |
+| Esc | Close (asks once if there are unsaved changes) |
+
+The original file is never changed.
+
 ## AI access
 
 Ollo can take screenshots for AI tools on this Mac. Everything stays local: requests go

@@ -89,6 +89,12 @@ struct ScreenshotLibraryView: View {
             ])
         }
         .onReceive(
+            NotificationCenter.default.publisher(for: .olloEditSelectedScreenshot)
+        ) { _ in
+            guard let selectedScreenshot else { return }
+            NotificationCenter.default.post(name: .olloOpenEditor, object: selectedScreenshot.url)
+        }
+        .onReceive(
             NotificationCenter.default.publisher(for: .olloNavigateSelection)
         ) { notification in
             guard let direction = notification.object as? String else { return }
@@ -241,9 +247,8 @@ struct ScreenshotLibraryView: View {
                             .foregroundStyle(.secondary)
                     }
                     Button {
-                        NSWorkspace.shared.activateFileViewerSelecting([
-                            selectedScreenshot.url
-                        ])
+                        NotificationCenter.default.post(
+                            name: .olloOpenEditor, object: selectedScreenshot.url)
                     } label: {
                         Text("⌘E Edit")
                             // need to add a feature later on such that this opens a bigger window in which user

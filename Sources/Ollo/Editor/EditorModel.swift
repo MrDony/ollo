@@ -1,0 +1,138 @@
+import CoreGraphics
+import Foundation
+
+enum EditorTool: String, CaseIterable, Sendable {
+    case rectangle, arrow, text, crop
+}
+
+enum EditorColor: String, CaseIterable, Sendable {
+    case red, yellow, green, blue, black, white
+
+    var rgb: (r: CGFloat, g: CGFloat, b: CGFloat) {
+        switch self {
+        case .red: return (0.95, 0.20, 0.20)
+        case .yellow: return (1.00, 0.80, 0.10)
+        case .green: return (0.20, 0.75, 0.35)
+        case .blue: return (0.20, 0.45, 0.95)
+        case .black: return (0.05, 0.05, 0.05)
+        case .white: return (1.00, 1.00, 1.00)
+        }
+    }
+
+    var cgColor: CGColor { CGColor(red: rgb.r, green: rgb.g, blue: rgb.b, alpha: 1) }
+}
+
+/// One mark on the image. Points are in image pixels, origin top-left,
+/// in the coordinate space of the already-rotated image.
+struct Annotation: Identifiable, Equatable, Sendable {
+    enum Kind: Equatable, Sendable {
+        case rectangle
+        case arrow
+        case text(String)
+    }
+
+    let id: UUID
+    var kind: Kind
+    var start: CGPoint
+    var end: CGPoint
+    var color: EditorColor
+
+    init(kind: Kind, start: CGPoint, end: CGPoint, color: EditorColor) {
+        self.id = UUID()
+        self.kind = kind
+        self.start = start
+        self.end = end
+        self.color = color
+    }
+}
+
+/// Everything the editor changes. The source file is never modified;
+/// this is applied to a copy when saving.
+struct EditorDocument: Equatable, Sendable {
+    var annotations: [Annotation] = []
+    /// In the rotated image's pixel space, top-left origin.
+    var crop: CGRect?
+    /// Clockwise quarter turns of the base image (0...3).
+    var quarterTurns = 0
+
+    /// Size of the image after rotation.
+    static func rotatedSize(_ size: CGSize, quarterTurns: Int) -> CGSize {
+        quarterTurns % 2 == 0 ? size : CGSize(width: size.height, height: size.width)
+    }
+
+    /// Turns the picture 90° clockwise. `currentSize` is the size before the turn.
+    /// Marks and the crop turn with it, so they stay on what they pointed at.
+    mutating func rotateClockwise(currentSize: CGSize) {
+        func turn(_ p: CGPoint) -> CGPoint { CGPoint(x: currentSize.height - p.y, y: p.x) }
+
+        quarterTurns = (quarterTurns + 1) % 4
+        annotations = annotations.map {
+            var a = $0
+            a.start = turn(a.start)
+            a.end = turn(a.end)
+            return a
+        }
+        if let crop {
+            let a = turn(CGPoint(x: crop.minX, y: crop.minY))
+            let b = turn(CGPoint(x: crop.maxX, y: crop.maxY))
+            self.crop = CGRect(
+                x: min(a.x, b.x), y: min(a.y, b.y),
+                width: abs(a.x - b.x), height: abs(a.y - b.y))
+        }
+    }
+}
+
+/// Undo and redo over whole-document snapshots (documents are small).
+struct EditorHistory: Sendable {
+    private(set) var current: EditorDocument
+    private var saved: EditorDocument
+    private var undoStack: [EditorDocument] = []
+    private var redoStack: [EditorDocument] = []
+
+    init(_ document: EditorDocument = EditorDocument()) {
+        current = document
+        saved = document
+    }
+
+    var canUndo: Bool { !undoStack.isEmpty }
+    var canRedo: Bool { !redoStack.isEmpty }
+    /// True when there is something not yet written to a file.
+    var isModified: Bool { current != saved }
+
+    mutating func apply(_ change: (inout EditorDocument) -> Void) {
+        let before = current
+        change(&current)
+        guard current != before else { return }
+        undoStack.append(before)
+        redoStack.removeAll()
+    }
+
+    mutating func undo() {
+        guard let previous = undoStack.popLast() else { return }
+        redoStack.append(current)
+        current = previous
+    }
+
+    mutating func redo() {
+        guard let next = redoStack.popLast() else { return }
+        undoStack.append(current)
+        current = next
+    }
+
+    mutating func markSaved() { saved = current }
+}
+
+enum EditorExport {
+    /// "name edited.png", then "name edited 2.png" and so on. Never the original.
+    static func editedURL(for original: URL, fileManager: FileManager = .default) -> URL {
+        let directory = original.deletingLastPathComponent()
+        let base = original.deletingPathExtension().lastPathComponent
+        var candidate = directory.appendingPathComponent("\(base) edited.png")
+        var n = 2
+        while fileManager.fileExists(atPath: candidate.path) {
+            candidate = directory.appendingPathComponent("\(base) edited \(n).png")
+            n += 1
+        }
+        return candidate
+    }
+}

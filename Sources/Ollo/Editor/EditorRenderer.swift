@@ -1,0 +1,132 @@
+import AppKit
+import CoreGraphics
+import ImageIO
+import UniformTypeIdentifiers
+
+enum EditorRenderer {
+    /// Mark sizes scale with the image so they look the same on a 1x and a Retina capture.
+    static func unit(for size: CGSize) -> CGFloat {
+        max(1, max(size.width, size.height) / 900)
+    }
+
+    static func lineWidth(unit: CGFloat) -> CGFloat { 3 * unit }
+    static func fontSize(unit: CGFloat) -> CGFloat { 18 * unit }
+
+    /// The two barbs and the tip of an arrow, used by both the preview and the export.
+    static func arrowHead(from start: CGPoint, to end: CGPoint, unit: CGFloat) -> [CGPoint] {
+        let angle = atan2(end.y - start.y, end.x - start.x)
+        let length = 14 * unit
+        let spread = CGFloat.pi / 7
+        return [
+            CGPoint(x: end.x - length * cos(angle - spread), y: end.y - length * sin(angle - spread)),
+            end,
+            CGPoint(x: end.x - length * cos(angle + spread), y: end.y - length * sin(angle + spread)),
+        ]
+    }
+
+    static func normalized(_ a: CGPoint, _ b: CGPoint) -> CGRect {
+        CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y))
+    }
+
+    static func rotated(_ image: CGImage, quarterTurns: Int) -> CGImage {
+        let turns = ((quarterTurns % 4) + 4) % 4
+        guard turns != 0 else { return image }
+        let w = CGFloat(image.width)
+        let h = CGFloat(image.height)
+        let size = EditorDocument.rotatedSize(CGSize(width: w, height: h), quarterTurns: turns)
+        guard let context = makeContext(width: Int(size.width), height: Int(size.height)) else {
+            return image
+        }
+        context.translateBy(x: size.width / 2, y: size.height / 2)
+        context.rotate(by: -CGFloat.pi / 2 * CGFloat(turns))  // negative is clockwise
+        context.draw(image, in: CGRect(x: -w / 2, y: -h / 2, width: w, height: h))
+        return context.makeImage() ?? image
+    }
+
+    /// The finished picture: rotated, marked up, cropped. `base` is not changed.
+    static func render(base: CGImage, document: EditorDocument) -> CGImage? {
+        let rotatedBase = rotated(base, quarterTurns: document.quarterTurns)
+        let width = rotatedBase.width
+        let height = rotatedBase.height
+        guard let context = makeContext(width: width, height: height) else { return nil }
+
+        context.draw(rotatedBase, in: CGRect(x: 0, y: 0, width: width, height: height))
+
+        // Work in top-left coordinates, like the editor.
+        context.translateBy(x: 0, y: CGFloat(height))
+        context.scaleBy(x: 1, y: -1)
+
+        let unit = unit(for: CGSize(width: width, height: height))
+        for annotation in document.annotations {
+            draw(annotation, in: context, unit: unit)
+        }
+
+        guard let full = context.makeImage() else { return nil }
+        guard let crop = document.crop else { return full }
+
+        let bounds = CGRect(x: 0, y: 0, width: width, height: height)
+        let clamped = crop.integral.intersection(bounds)
+        guard !clamped.isNull, clamped.width >= 1, clamped.height >= 1 else { return full }
+        return full.cropping(to: clamped)
+    }
+
+    static func writePNG(_ image: CGImage, to url: URL) -> Bool {
+        guard
+            let destination = CGImageDestinationCreateWithURL(
+                url as CFURL, UTType.png.identifier as CFString, 1, nil)
+        else { return false }
+        CGImageDestinationAddImage(destination, image, nil)
+        return CGImageDestinationFinalize(destination)
+    }
+
+    // MARK: - Private
+
+    private static func makeContext(width: Int, height: Int) -> CGContext? {
+        CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    }
+
+    private static func draw(_ a: Annotation, in context: CGContext, unit: CGFloat) {
+        context.saveGState()
+        defer { context.restoreGState() }
+
+        context.setStrokeColor(a.color.cgColor)
+        context.setFillColor(a.color.cgColor)
+        context.setLineWidth(lineWidth(unit: unit))
+        context.setLineCap(.round)
+        context.setLineJoin(.round)
+
+        switch a.kind {
+        case .rectangle:
+            context.stroke(normalized(a.start, a.end))
+
+        case .arrow:
+            context.move(to: a.start)
+            context.addLine(to: a.end)
+            context.strokePath()
+            let head = arrowHead(from: a.start, to: a.end, unit: unit)
+            context.move(to: head[0])
+            context.addLine(to: head[1])
+            context.addLine(to: head[2])
+            context.strokePath()
+
+        case .text(let string):
+            let graphics = NSGraphicsContext(cgContext: context, flipped: true)
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = graphics
+            let shadow = NSShadow()
+            shadow.shadowColor = NSColor.black.withAlphaComponent(0.5)
+            shadow.shadowBlurRadius = 2 * unit
+            shadow.shadowOffset = NSSize(width: 0, height: -unit)
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: NSFont.systemFont(ofSize: fontSize(unit: unit), weight: .bold),
+                .foregroundColor: NSColor(cgColor: a.color.cgColor) ?? NSColor.red,
+                .shadow: shadow,
+            ]
+            NSAttributedString(string: string, attributes: attributes).draw(at: a.start)
+            NSGraphicsContext.restoreGraphicsState()
+        }
+    }
+}

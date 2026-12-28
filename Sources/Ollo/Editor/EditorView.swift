@@ -1,0 +1,353 @@
+import AppKit
+import SwiftUI
+
+struct EditorView: View {
+    let sourceURL: URL
+    let base: CGImage
+    let onClose: () -> Void
+
+    @State private var history = EditorHistory()
+    @State private var displayImage: CGImage
+    @State private var tool: EditorTool = .rectangle
+    @State private var color: EditorColor = .red
+    @State private var dragStart: CGPoint?
+    @State private var dragEnd: CGPoint?
+    @State private var textPoint: CGPoint?
+    @State private var textValue = ""
+    @State private var status = ""
+    @State private var discardArmed = false
+    @FocusState private var textFocused: Bool
+    @FocusState private var rootFocused: Bool
+
+    init(sourceURL: URL, base: CGImage, onClose: @escaping () -> Void) {
+        self.sourceURL = sourceURL
+        self.base = base
+        self.onClose = onClose
+        _displayImage = State(initialValue: base)
+    }
+
+    private var document: EditorDocument { history.current }
+    private var imageSize: CGSize {
+        CGSize(width: displayImage.width, height: displayImage.height)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            toolbar
+            Divider()
+            canvasArea
+            Divider()
+            statusBar
+        }
+        .background(Color(nsColor: .windowBackgroundColor))
+        .focusable()
+        .focused($rootFocused)
+        .focusEffectDisabled()
+        .onAppear { rootFocused = true }
+        .onKeyPress(phases: .down) { press in handleKey(press) }
+        .onExitCommand { escape() }
+        .onChange(of: document.quarterTurns) { _, turns in
+            displayImage = EditorRenderer.rotated(base, quarterTurns: turns)
+        }
+    }
+
+    // MARK: - Toolbar
+
+    private var toolbar: some View {
+        HStack(spacing: 6) {
+            ForEach(EditorTool.allCases, id: \.self) { item in
+                Button { select(item) } label: {
+                    Text("\(key(for: item).uppercased()) \(label(for: item))")
+                }
+                .buttonStyle(.bordered)
+                .tint(tool == item ? .accentColor : nil)
+            }
+
+            Divider().frame(height: 18)
+
+            ForEach(Array(EditorColor.allCases.enumerated()), id: \.element) { index, item in
+                Button { color = item } label: {
+                    Circle()
+                        .fill(Color(cgColor: item.cgColor))
+                        .frame(width: 14, height: 14)
+                        .overlay(Circle().stroke(.white.opacity(color == item ? 1 : 0.25), lineWidth: 2))
+                }
+                .buttonStyle(.plain)
+                .help("\(index + 1) \(item.rawValue)")
+            }
+
+            Divider().frame(height: 18)
+
+            Button("⌘R Rotate") {
+                history.apply { $0.rotateClockwise(currentSize: imageSize) }
+            }
+            .keyboardShortcut("r", modifiers: .command)
+            Button("⌘Z Undo") { history.undo() }
+                .keyboardShortcut("z", modifiers: .command)
+                .disabled(!history.canUndo)
+            Button("⇧⌘Z Redo") { history.redo() }
+                .keyboardShortcut("z", modifiers: [.command, .shift])
+                .disabled(!history.canRedo)
+
+            Spacer()
+
+            Button("⌘C Copy") { copy() }
+                .keyboardShortcut("c", modifiers: .command)
+            Button("⌘S Save copy") { save() }
+                .keyboardShortcut("s", modifiers: .command)
+                .buttonStyle(.borderedProminent)
+        }
+        .font(.caption)
+        .padding(8)
+    }
+
+    private var statusBar: some View {
+        HStack {
+            Text(status.isEmpty ? hint : status)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Spacer()
+            Text("\(Int(imageSize.width)) × \(Int(imageSize.height))")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+    }
+
+    private var hint: String {
+        switch tool {
+        case .rectangle: return "Drag to draw a box"
+        case .arrow: return "Drag to draw an arrow"
+        case .text: return "Click, type, ↵"
+        case .crop: return "Drag the area to keep · X clears the crop"
+        }
+    }
+
+    // MARK: - Canvas
+
+    private var canvasArea: some View {
+        GeometryReader { geo in
+            let k = min(geo.size.width / imageSize.width, geo.size.height / imageSize.height)
+            let w = imageSize.width * k
+            let h = imageSize.height * k
+            let origin = CGPoint(x: (geo.size.width - w) / 2, y: (geo.size.height - h) / 2)
+
+            ZStack(alignment: .topLeading) {
+                Image(decorative: displayImage, scale: 1)
+                    .resizable()
+                    .frame(width: w, height: h)
+
+                Canvas { context, _ in
+                    drawMarks(in: &context, scale: k)
+                }
+                .frame(width: w, height: h)
+                .allowsHitTesting(false)
+
+                Color.clear
+                    .frame(width: w, height: h)
+                    .contentShape(Rectangle())
+                    .gesture(drag(scale: k))
+
+                if let textPoint {
+                    TextField("Text", text: $textValue)
+                        .textFieldStyle(.roundedBorder)
+                        .focused($textFocused)
+                        .frame(width: 220)
+                        .offset(x: textPoint.x * k, y: textPoint.y * k)
+                        .onSubmit { commitText() }
+                }
+            }
+            .frame(width: w, height: h, alignment: .topLeading)
+            .position(x: origin.x + w / 2, y: origin.y + h / 2)
+        }
+        .padding(12)
+    }
+
+    private func drag(scale k: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                guard tool != .text else { return }
+                if dragStart == nil { dragStart = clamp(value.startLocation, scale: k) }
+                dragEnd = clamp(value.location, scale: k)
+            }
+            .onEnded { value in
+                let start = clamp(value.startLocation, scale: k)
+                let end = clamp(value.location, scale: k)
+                dragStart = nil
+                dragEnd = nil
+                let distance = hypot(end.x - start.x, end.y - start.y)
+
+                switch tool {
+                case .rectangle, .arrow:
+                    guard distance > 4 else { return }
+                    let kind: Annotation.Kind = tool == .rectangle ? .rectangle : .arrow
+                    history.apply {
+                        $0.annotations.append(Annotation(kind: kind, start: start, end: end, color: color))
+                    }
+                case .crop:
+                    let rect = EditorRenderer.normalized(start, end)
+                    guard rect.width > 8, rect.height > 8 else { return }
+                    history.apply { $0.crop = rect }
+                case .text:
+                    textValue = ""
+                    textPoint = start
+                    textFocused = true
+                }
+            }
+    }
+
+    private func clamp(_ p: CGPoint, scale k: CGFloat) -> CGPoint {
+        CGPoint(
+            x: min(max(p.x / k, 0), imageSize.width),
+            y: min(max(p.y / k, 0), imageSize.height))
+    }
+
+    private func drawMarks(in context: inout GraphicsContext, scale k: CGFloat) {
+        let unit = EditorRenderer.unit(for: imageSize)
+        var marks = document.annotations
+        if let s = dragStart, let e = dragEnd, tool == .rectangle || tool == .arrow {
+            marks.append(Annotation(kind: tool == .rectangle ? .rectangle : .arrow, start: s, end: e, color: color))
+        }
+        let style = StrokeStyle(
+            lineWidth: EditorRenderer.lineWidth(unit: unit) * k, lineCap: .round, lineJoin: .round)
+
+        for mark in marks {
+            let a = CGPoint(x: mark.start.x * k, y: mark.start.y * k)
+            let b = CGPoint(x: mark.end.x * k, y: mark.end.y * k)
+            let shade = Color(cgColor: mark.color.cgColor)
+            switch mark.kind {
+            case .rectangle:
+                context.stroke(Path(EditorRenderer.normalized(a, b)), with: .color(shade), style: style)
+            case .arrow:
+                var line = Path()
+                line.move(to: a)
+                line.addLine(to: b)
+                context.stroke(line, with: .color(shade), style: style)
+                let head = EditorRenderer.arrowHead(from: mark.start, to: mark.end, unit: unit)
+                    .map { CGPoint(x: $0.x * k, y: $0.y * k) }
+                var barbs = Path()
+                barbs.move(to: head[0])
+                barbs.addLine(to: head[1])
+                barbs.addLine(to: head[2])
+                context.stroke(barbs, with: .color(shade), style: style)
+            case .text(let string):
+                let text = Text(string)
+                    .font(.system(size: EditorRenderer.fontSize(unit: unit) * k, weight: .bold))
+                    .foregroundColor(shade)
+                context.draw(text, at: a, anchor: .topLeading)
+            }
+        }
+
+        // Dim what the crop will remove.
+        var area: CGRect? = document.crop
+        if tool == .crop, let s = dragStart, let e = dragEnd { area = EditorRenderer.normalized(s, e) }
+        if let area {
+            let r = CGRect(x: area.minX * k, y: area.minY * k, width: area.width * k, height: area.height * k)
+            var dim = Path(CGRect(x: 0, y: 0, width: imageSize.width * k, height: imageSize.height * k))
+            dim.addRect(r)
+            context.fill(dim, with: .color(.black.opacity(0.55)), style: FillStyle(eoFill: true))
+            context.stroke(Path(r), with: .color(.white), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+        }
+    }
+
+    // MARK: - Actions
+
+    private func label(for tool: EditorTool) -> String {
+        switch tool {
+        case .rectangle: return "Box"
+        case .arrow: return "Arrow"
+        case .text: return "Text"
+        case .crop: return "Crop"
+        }
+    }
+
+    private func key(for tool: EditorTool) -> String {
+        switch tool {
+        case .rectangle: return "r"
+        case .arrow: return "a"
+        case .text: return "t"
+        case .crop: return "c"
+        }
+    }
+
+    private func select(_ item: EditorTool) {
+        commitText()
+        tool = item
+        discardArmed = false
+        rootFocused = true
+    }
+
+    private func handleKey(_ press: KeyPress) -> KeyPress.Result {
+        guard textPoint == nil, press.modifiers.isEmpty else { return .ignored }
+        let character = press.characters.lowercased()
+        if let item = EditorTool.allCases.first(where: { key(for: $0) == character }) {
+            select(item)
+            return .handled
+        }
+        if character == "x" {
+            history.apply { $0.crop = nil }
+            return .handled
+        }
+        if let n = Int(character), (1...EditorColor.allCases.count).contains(n) {
+            color = EditorColor.allCases[n - 1]
+            return .handled
+        }
+        return .ignored
+    }
+
+    private func commitText() {
+        guard let point = textPoint else { return }
+        let value = textValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        textPoint = nil
+        textValue = ""
+        rootFocused = true
+        guard !value.isEmpty else { return }
+        history.apply {
+            $0.annotations.append(Annotation(kind: .text(value), start: point, end: point, color: color))
+        }
+    }
+
+    private func escape() {
+        if textPoint != nil {
+            textPoint = nil
+            textValue = ""
+            rootFocused = true
+        } else if dragStart != nil {
+            dragStart = nil
+            dragEnd = nil
+        } else if history.isModified && !discardArmed {
+            discardArmed = true
+            status = "Unsaved changes · Esc again to discard, ⌘S to save"
+        } else {
+            onClose()
+        }
+    }
+
+    private func save() {
+        commitText()
+        guard let image = EditorRenderer.render(base: base, document: document) else {
+            status = "Could not render"
+            return
+        }
+        let url = EditorExport.editedURL(for: sourceURL)
+        guard EditorRenderer.writePNG(image, to: url) else {
+            status = "Could not save"
+            return
+        }
+        history.markSaved()
+        discardArmed = false
+        status = "Saved \(url.lastPathComponent)"
+        GeneralUtils.generateToast(
+            title: "Saved edited copy", message: url.lastPathComponent, thumbnailUrl: url, type: "success")
+    }
+
+    private func copy() {
+        commitText()
+        guard let image = EditorRenderer.render(base: base, document: document) else { return }
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.writeObjects([NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))])
+        status = "Copied"
+    }
+}
