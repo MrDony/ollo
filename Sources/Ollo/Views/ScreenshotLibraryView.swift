@@ -188,7 +188,7 @@ struct ScreenshotLibraryView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
             ScreenTitle(
-                title: "Library",
+                title: "Your library",
                 detail: unread > 0
                     ? "reading text, \(unread) left"
                     : "\(screenshots.count) screenshot\(screenshots.count == 1 ? "" : "s")")
@@ -208,8 +208,10 @@ struct ScreenshotLibraryView: View {
             .padding(.leading, 12)
             .padding(.trailing, 5)
             .frame(height: 32)
-            .background(Theme.raised, in: Capsule())
-            .overlay(Capsule().stroke(isSearchFocused ? Theme.focus : Theme.line, lineWidth: 1))
+            .background(Theme.deep.opacity(0.35), in: RoundedRectangle(cornerRadius: Theme.smallRadius))
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.smallRadius)
+                    .strokeBorder(isSearchFocused ? Theme.focus : Theme.outline, lineWidth: 1))
         }
         .padding(.horizontal, 2)
     }

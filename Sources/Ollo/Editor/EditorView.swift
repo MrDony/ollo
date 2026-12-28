@@ -19,8 +19,11 @@ private struct ToolChip: ButtonStyle {
             .padding(.vertical, 6)
             .background(
                 active || prominent ? Palette.accent : Palette.chip,
-                in: RoundedRectangle(cornerRadius: 8)
+                in: RoundedRectangle(cornerRadius: Theme.smallRadius)
             )
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.smallRadius)
+                    .strokeBorder(active || prominent ? Palette.accent : Theme.outline, lineWidth: 1))
             .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
@@ -44,7 +47,6 @@ struct EditorView: View {
     @State private var textValue = ""
     @State private var status = ""
     @State private var discardArmed = false
-    @Environment(\.controlActiveState) private var controlState
     @FocusState private var textFocused: Bool
     @FocusState private var rootFocused: Bool
 
@@ -70,7 +72,7 @@ struct EditorView: View {
             canvasArea
             statusBar
         }
-        .background { GradientWave(animates: controlState != .inactive) }
+        .background { GradientWave() }
         .preferredColorScheme(.dark)
         .focusable()
         .focused($rootFocused)

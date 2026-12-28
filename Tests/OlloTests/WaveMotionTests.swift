@@ -39,6 +39,12 @@ import Testing
         let places = WaveScene.allCases.map(\.position)
 
         #expect(Set(places).count == places.count)
-        #expect(WaveScene.allCases.allSatisfy { (0...1).contains($0.level) })
+        #expect(WaveScene.allCases.allSatisfy { (0...0.3).contains($0.level) })
+    }
+
+    @Test func theGlowsMoveOnEveryChangeOfScreen() {
+        let large = WaveScene.allCases.map { "\($0.glows.large)" }
+
+        #expect(Set(large).count == large.count)
     }
 }

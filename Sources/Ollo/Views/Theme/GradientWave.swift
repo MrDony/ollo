@@ -1,117 +1,201 @@
 import SwiftUI
 
-/// What the background is doing: it drifts all the time, travels when the screen changes
-/// and ripples when the selection moves.
+/// What the background is doing. It holds still; a change of screen sends the light and
+/// the wave to their new places, where they come to rest.
 @MainActor
 final class WaveState: ObservableObject {
     static let shared = WaveState()
 
     /// False while no Ollo window is showing, so nothing is drawn for nobody.
     @Published var isRunning = false
+    /// True only for the few seconds after a change of screen.
+    @Published private(set) var isMoving = false
 
+    private var scene = WaveScene.home
     private(set) var level = Glide(WaveScene.home.level)
-    private(set) var position = Glide(WaveScene.home.position, stiffness: 2.4)
-    private(set) var ripple = Glide(0, stiffness: 2.0)
-    private var steps = 0.0
+    private(set) var position = Glide(WaveScene.home.position, stiffness: 2.6)
+    private(set) var largeX = Glide(WaveScene.home.glows.large.x)
+    private(set) var largeY = Glide(WaveScene.home.glows.large.y)
+    private(set) var smallX = Glide(WaveScene.home.glows.small.x)
+    private(set) var smallY = Glide(WaveScene.home.glows.small.y)
+    /// Goes up by one on every change; how far it still has to go is how rough it is.
+    private(set) var ripple = Glide(0, stiffness: 2.6)
+    private var settling: Task<Void, Never>?
 
-    static var now: Double { Date.timeIntervalSinceReferenceDate }
+    func show(_ next: WaveScene) {
+        guard next != scene else { return }
+        scene = next
 
-    func show(_ scene: WaveScene) {
-        let now = Self.now
-        level.move(to: scene.level, at: now)
-        position.move(to: scene.position + steps, at: now)
-    }
+        let now = Date.timeIntervalSinceReferenceDate
+        level.move(to: next.level, at: now)
+        position.move(to: next.position, at: now)
+        largeX.move(to: next.glows.large.x, at: now)
+        largeY.move(to: next.glows.large.y, at: now)
+        smallX.move(to: next.glows.small.x, at: now)
+        smallY.move(to: next.glows.small.y, at: now)
+        ripple.move(to: ripple.destination + 1, at: now)
 
-    /// A step of the selection pushes the wave along; `direction` is -1 or 1.
-    func nudge(_ direction: Double) {
-        let now = Self.now
-        steps += direction * 0.45
-        position.move(to: position.destination + direction * 0.45, at: now)
-        ripple.move(to: ripple.destination + 0.7, at: now)
+        isMoving = true
+        settling?.cancel()
+        settling = Task {
+            try? await Task.sleep(for: .seconds(3.5))
+            if !Task.isCancelled { isMoving = false }
+        }
     }
 }
 
-/// Layers of soft colour that roll like water.
+/// Near-black, two violet glows, a faint grid, a soft wave and two sparkles.
 struct GradientWave: View {
     @ObservedObject private var state = WaveState.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// For windows other than the launcher; nil follows the launcher.
-    var animates: Bool?
-
-    private struct Band {
-        let colors: [Color]
-        /// Height relative to the scene's level, and how tall the crests are.
-        let lift, height: Double
-        /// Waves across the window, drift speed, and how much it follows navigation.
-        let frequency, speed, parallax: Double
-    }
-
-    private static let bands = [
-        Band(colors: [Theme.blue, Theme.accent], lift: 0.20, height: 0.11,
-             frequency: 1.1, speed: 0.23, parallax: 0.55),
-        Band(colors: [Theme.accent, Theme.pink], lift: 0.05, height: 0.13,
-             frequency: 1.4, speed: -0.31, parallax: 0.85),
-        Band(colors: [Theme.pink, Theme.amber], lift: -0.13, height: 0.09,
-             frequency: 1.9, speed: 0.42, parallax: 1.2),
-        Band(colors: [Color(hex: 0x3A1470), Theme.accent], lift: -0.22, height: 0.08,
-             frequency: 1.3, speed: -0.19, parallax: 1.5),
-    ]
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: !(animates ?? state.isRunning) || reduceMotion))
-        { context in
+        TimelineView(
+            .animation(
+                minimumInterval: 1 / 60,
+                paused: !(state.isRunning && state.isMoving) || reduceMotion)
+        ) { context in
             let time = context.date.timeIntervalSinceReferenceDate
 
             Canvas { canvas, size in
-                draw(in: &canvas, size: size, time: time)
+                // With Reduce Motion everything jumps to its resting place.
+                draw(in: &canvas, size: size, at: reduceMotion ? .greatestFiniteMagnitude : time)
             }
-            // Soft edges; the blur would otherwise fade the window's border.
-            .blur(radius: 28, opaque: true)
         }
         .background(Theme.deep)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
-    private func draw(in canvas: inout GraphicsContext, size: CGSize, time: Double) {
-        // With Reduce Motion the wave holds still and only changes height with the screen.
-        let clock = reduceMotion ? 0 : time
-        let now = reduceMotion ? .greatestFiniteMagnitude : time
-        let level = state.level.value(at: now)
-        let position = state.position.value(at: now)
-        // The ripple is how far the glide still has to go: large after a step, then calm.
-        let surge = min(1, abs(state.ripple.destination - state.ripple.value(at: now)))
+    private func draw(in canvas: inout GraphicsContext, size: CGSize, at time: Double) {
+        // How rough the water still is: 1 just after a change, 0 at rest.
+        let surge = reduceMotion
+            ? 0 : min(1, abs(state.ripple.destination - state.ripple.value(at: time)))
+        let phase = state.position.value(at: time)
 
         canvas.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Theme.deep))
 
-        for band in Self.bands {
-            let base = 1 - (level + band.lift)
-            let height = band.height * (1 + surge * 0.6)
-            let shift = clock.truncatingRemainder(dividingBy: 10_000) * band.speed
-                + position * band.parallax
+        let swell = 1 + surge * 0.12
+        glow(
+            in: canvas, size: size,
+            centre: CGPoint(x: state.largeX.value(at: time), y: state.largeY.value(at: time)),
+            reach: CGSize(width: 0.62 * swell, height: 0.68 * swell),
+            stops: [
+                .init(color: Theme.accent.opacity(0.92), location: 0),
+                .init(color: Color(hex: 0x7A2DC4).opacity(0.55), location: 0.34),
+                .init(color: Color(hex: 0x461676).opacity(0.22), location: 0.66),
+                .init(color: .clear, location: 1),
+            ])
+        glow(
+            in: canvas, size: size,
+            centre: CGPoint(x: state.smallX.value(at: time), y: state.smallY.value(at: time)),
+            reach: CGSize(width: 0.34 * swell, height: 0.40 * swell),
+            stops: [
+                .init(color: Color(hex: 0xCD96FF).opacity(0.85), location: 0),
+                .init(color: Color(hex: 0x9642E2).opacity(0.42), location: 0.4),
+                .init(color: .clear, location: 1),
+            ])
 
-            var path = Path()
-            path.move(to: CGPoint(x: -40, y: size.height + 40))
+        wave(in: canvas, size: size, level: state.level.value(at: time), phase: phase, surge: surge)
+        grid(in: canvas, size: size, phase: phase, surge: surge)
 
+        sparkle(
+            in: canvas, at: CGPoint(x: size.width - 24 + 5 * sin(phase), y: 22 + 4 * cos(phase)),
+            radius: 9 * (1 + surge * 0.5), opacity: 0.55 + surge * 0.4)
+        sparkle(
+            in: canvas,
+            at: CGPoint(x: size.width - 20 - 5 * cos(phase), y: size.height - 22 + 4 * sin(phase)),
+            radius: 6 * (1 + surge * 0.5), opacity: 0.5 + surge * 0.4)
+    }
+
+    /// An oval of light. `centre` and `reach` are in window widths and heights.
+    private func glow(
+        in canvas: GraphicsContext, size: CGSize, centre: CGPoint, reach: CGSize,
+        stops: [Gradient.Stop]
+    ) {
+        var layer = canvas
+        layer.translateBy(x: centre.x * size.width, y: centre.y * size.height)
+        layer.scaleBy(x: reach.width * size.width, y: reach.height * size.height)
+        layer.fill(
+            Path(ellipseIn: CGRect(x: -1, y: -1, width: 2, height: 2)),
+            with: .radialGradient(
+                Gradient(stops: stops), center: .zero, startRadius: 0, endRadius: 1))
+    }
+
+    /// Two faint swells along the bottom: gentle at rest, taller while the screen changes.
+    private func wave(
+        in canvas: GraphicsContext, size: CGSize, level: Double, phase: Double, surge: Double
+    ) {
+        for (lift, frequency, direction) in [(0.0, 1.1, 1.0), (-0.06, 1.6, -1.3)] {
+            let base = 1 - (level + lift)
+            let height = 0.028 + 0.05 * surge
+            let shift = phase * direction
+
+            var crest = Path()
             for step in 0...48 {
                 let x = Double(step) / 48
-                // Two sines of unrelated length, so the shape never visibly repeats.
                 let y = base
-                    + height * sin(x * band.frequency * 2 * .pi + shift)
-                    + height * 0.45 * sin(x * band.frequency * 4.7 - shift * 1.6)
-                path.addLine(
-                    to: CGPoint(x: x * (size.width + 80) - 40, y: y * size.height))
+                    + height * sin(x * frequency * 2 * .pi + shift)
+                    + height * 0.45 * sin(x * frequency * 4.7 - shift * 1.6)
+                let point = CGPoint(x: x * (size.width + 80) - 40, y: y * size.height)
+                step == 0 ? crest.move(to: point) : crest.addLine(to: point)
             }
 
-            path.addLine(to: CGPoint(x: size.width + 40, y: size.height + 40))
-            path.closeSubpath()
+            var water = crest
+            water.addLine(to: CGPoint(x: size.width + 40, y: size.height + 40))
+            water.addLine(to: CGPoint(x: -40, y: size.height + 40))
+            water.closeSubpath()
 
-            canvas.fill(
-                path,
-                with: .linearGradient(
-                    Gradient(colors: band.colors.map { $0.opacity(0.8) }),
-                    startPoint: CGPoint(x: 0, y: size.height * base),
-                    endPoint: CGPoint(x: size.width, y: size.height)))
+            canvas.drawLayer { layer in
+                layer.addFilter(.blur(radius: 14))
+                layer.fill(
+                    water,
+                    with: .linearGradient(
+                        Gradient(colors: [Theme.accent.opacity(0.2 + 0.1 * surge), .clear]),
+                        startPoint: CGPoint(x: 0, y: size.height * base),
+                        endPoint: CGPoint(x: 0, y: size.height)))
+                layer.stroke(
+                    crest, with: .color(Theme.focus.opacity(0.16 + 0.2 * surge)), lineWidth: 6)
+            }
+        }
+    }
+
+    /// Straight at rest; a ripple passes through it while the screen changes.
+    private func grid(in canvas: GraphicsContext, size: CGSize, phase: Double, surge: Double) {
+        let spacing = 64.0
+        let sway = 7 * surge
+        var lines = Path()
+
+        for x in stride(from: 30.0, to: size.width, by: spacing) {
+            for (index, y) in stride(from: 0.0, through: size.height + 16, by: 16).enumerated() {
+                let point = CGPoint(x: x + sway * sin(y / 90 + phase * 3), y: y)
+                index == 0 ? lines.move(to: point) : lines.addLine(to: point)
+            }
+        }
+        for y in stride(from: 26.0, to: size.height, by: spacing) {
+            for (index, x) in stride(from: 0.0, through: size.width + 16, by: 16).enumerated() {
+                let point = CGPoint(x: x, y: y + sway * sin(x / 90 + phase * 3))
+                index == 0 ? lines.move(to: point) : lines.addLine(to: point)
+            }
+        }
+
+        canvas.stroke(lines, with: .color(Theme.accent.opacity(0.13)), lineWidth: 1)
+    }
+
+    /// A four-pointed star.
+    private func sparkle(
+        in canvas: GraphicsContext, at centre: CGPoint, radius: CGFloat, opacity: Double
+    ) {
+        var star = Path()
+        star.move(to: CGPoint(x: centre.x, y: centre.y - radius))
+        for (dx, dy) in [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)] {
+            star.addQuadCurve(
+                to: CGPoint(x: centre.x + dx * radius, y: centre.y + dy * radius), control: centre)
+        }
+
+        canvas.drawLayer { layer in
+            layer.addFilter(.shadow(color: Theme.accent, radius: 5))
+            layer.fill(star, with: .color(Color(hex: 0xEBD7FF).opacity(opacity)))
         }
     }
 }

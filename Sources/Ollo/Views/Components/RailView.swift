@@ -38,7 +38,7 @@ struct RailView: View {
                 .font(.system(size: 17, weight: .medium))
                 .foregroundStyle(place == target ? Theme.text : Theme.muted)
                 .frame(width: 44, height: 44)
-                .background(SelectionBackground(isSelected: place == target))
+                .background(SelectionBackground(isSelected: place == target, radius: 22))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

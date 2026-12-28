@@ -123,7 +123,7 @@ struct SettingsView: View {
 
     private var list: some View {
         VStack(spacing: 10) {
-            ScreenTitle(title: "Settings")
+            ScreenTitle(title: "Ollo settings")
                 .padding(.horizontal, 4)
 
             ScrollViewReader { proxy in
@@ -241,7 +241,7 @@ struct SettingsView: View {
         .padding(.horizontal, 14)
         .frame(height: 38)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(SelectionBackground(isSelected: isFocused, radius: 12, resting: Theme.raised))
+        .background(SelectionBackground(isSelected: isFocused, radius: 22))
         .contentShape(Rectangle())
         .id(row)
         .onTapGesture {

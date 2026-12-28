@@ -69,11 +69,6 @@ struct ContentView: View {
                 return
             }
 
-            // The wave rolls along with the selection, on every screen.
-            let forward = direction == AppConfig.shared.controls.directionDown
-                || direction == AppConfig.shared.controls.directionRight
-            WaveState.shared.nudge(forward ? 1 : -1)
-
             // Subviews handle their own arrow-key navigation.
             guard !showingWindowPicker,
                 !showingDisplayPicker,
@@ -241,14 +236,10 @@ struct ContentView: View {
 
     private var launcherView: some View {
         VStack(spacing: 4) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Capture")
-                    .font(.system(size: 17, weight: .semibold))
-                Spacer()
-                Text(SettingsStore.shared.shortcut(for: .openOllo).display)
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .foregroundStyle(Theme.muted)
-            }
+            ScreenTitle(
+                title: "What to capture",
+                detail: SettingsStore.shared.shortcut(for: .openOllo).display
+            )
             .padding(.horizontal, 14)
             .padding(.bottom, 8)
 
@@ -281,7 +272,7 @@ struct ContentView: View {
         Button(action: toggleCopyMode) {
             HStack(spacing: 12) {
                 Image(systemName: "doc.on.clipboard")
-                    .foregroundStyle(copyModeEnabled ? Theme.success : Theme.muted)
+                    .foregroundStyle(copyModeEnabled ? Theme.focus : Theme.muted)
 
                 Text("Copy Mode")
                     .font(.system(size: 13, weight: .medium))
@@ -299,9 +290,9 @@ struct ContentView: View {
                             .padding(2)
                     }
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 16)
             .frame(height: 42)
-            .background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.radius))
+            .overlay(Capsule().strokeBorder(Theme.line, lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

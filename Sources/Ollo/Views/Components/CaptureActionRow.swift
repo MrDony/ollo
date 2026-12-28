@@ -29,7 +29,7 @@ struct CaptureActionRow: View {
         }
         .padding(.horizontal, 14)
         .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
-        .background(SelectionBackground(isSelected: isSelected))
+        .background(SelectionBackground(isSelected: isSelected, radius: 29))
         .contentShape(Rectangle())
         .onTapGesture(perform: onSelect)
         .accessibilityElement(children: .ignore)

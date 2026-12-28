@@ -58,7 +58,7 @@ struct ScreenshotToastView: View {
                 RoundedRectangle(cornerRadius: Theme.radius)
                     .fill(
                         LinearGradient(
-                            colors: [.clear, Theme.accent.opacity(0.22), Theme.pink.opacity(0.16)],
+                            colors: [.clear, Theme.accent.opacity(0.14), Theme.accent.opacity(0.3)],
                             startPoint: .topLeading, endPoint: .bottomTrailing))
             }
         }

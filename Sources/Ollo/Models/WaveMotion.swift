@@ -41,19 +41,32 @@ struct Glide {
     }
 }
 
-/// The screens of the launcher, as far as the background wave is concerned.
+/// The screens of the launcher, as far as the background light is concerned.
 enum WaveScene: CaseIterable {
     case home, windows, displays, library, settings, activity
 
-    /// Where the crests sit: 0 is the bottom of the window, 1 the top.
+    /// Where the large and the small glow rest, in window widths and heights from the
+    /// top left. They sit on or just past the corners.
+    var glows: (large: CGPoint, small: CGPoint) {
+        switch self {
+        case .home: (CGPoint(x: 0.02, y: 1.04), CGPoint(x: 1.0, y: -0.04))
+        case .windows: (CGPoint(x: 0.92, y: -0.02), CGPoint(x: 0.06, y: 1.0))
+        case .displays: (CGPoint(x: 0.30, y: 1.08), CGPoint(x: 0.82, y: -0.06))
+        case .library: (CGPoint(x: 0.98, y: 1.04), CGPoint(x: 0.02, y: -0.04))
+        case .settings: (CGPoint(x: 1.0, y: 0.08), CGPoint(x: 0.08, y: 1.0))
+        case .activity: (CGPoint(x: 0.0, y: 0.16), CGPoint(x: 0.98, y: 0.96))
+        }
+    }
+
+    /// How high the wave stands, as a share of the window from the bottom.
     var level: Double {
         switch self {
-        case .home: 0.48
-        case .windows: 0.58
-        case .displays: 0.64
-        case .library: 0.40
-        case .settings: 0.72
-        case .activity: 0.54
+        case .home: 0.16
+        case .windows: 0.12
+        case .displays: 0.20
+        case .library: 0.10
+        case .settings: 0.22
+        case .activity: 0.14
         }
     }
 

@@ -129,8 +129,8 @@ private final class RegionOverlayView: NSView {
     private var grabbedRect = CGRect.zero
     private var didCommit = false
 
-    private let accent = NSColor(red: 0.545, green: 0.29, blue: 0.89, alpha: 1)
-    private let highlight = NSColor(red: 0.76, green: 0.64, blue: 0.96, alpha: 1)
+    private let accent = NSColor(red: 0.635, green: 0.294, blue: 0.941, alpha: 1)
+    private let highlight = NSColor(red: 0.812, green: 0.639, blue: 1, alpha: 1)
     private let actionBar = NSStackView()
 
     override var acceptsFirstResponder: Bool { true }
@@ -383,7 +383,7 @@ private final class RegionOverlayView: NSView {
         let originX = min(max(rect.minX, bounds.minX), bounds.maxX - label.width)
         let labelRect = CGRect(x: originX, y: originY, width: label.width, height: label.height)
 
-        NSColor(red: 0.075, green: 0.047, blue: 0.125, alpha: 0.92).setFill()
+        NSColor(red: 0.051, green: 0.027, blue: 0.082, alpha: 0.92).setFill()
         NSBezierPath(roundedRect: labelRect, xRadius: 6, yRadius: 6).fill()
 
         text.draw(
@@ -402,7 +402,7 @@ private final class RegionOverlayView: NSView {
         let pill = NSRect(
             x: bounds.midX - size.width / 2 - 18, y: bounds.midY - size.height / 2 - 9,
             width: size.width + 36, height: size.height + 18)
-        NSColor(red: 0.075, green: 0.047, blue: 0.125, alpha: 0.88).setFill()
+        NSColor(red: 0.051, green: 0.027, blue: 0.082, alpha: 0.88).setFill()
         NSBezierPath(roundedRect: pill, xRadius: pill.height / 2, yRadius: pill.height / 2).fill()
         text.draw(
             at: NSPoint(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2),
@@ -465,10 +465,10 @@ private final class OverlayButton: NSButton {
 
         switch style {
         case .primary:
-            fill = NSColor(red: 0.545, green: 0.29, blue: 0.89, alpha: isHighlighted ? 0.75 : 1)
-            border = NSColor(red: 0.76, green: 0.64, blue: 0.96, alpha: 0.9)
+            fill = NSColor(red: 0.635, green: 0.294, blue: 0.941, alpha: isHighlighted ? 0.75 : 1)
+            border = NSColor(red: 0.812, green: 0.639, blue: 1, alpha: 0.9)
         case .secondary:
-            fill = NSColor(red: 0.075, green: 0.047, blue: 0.125, alpha: isHighlighted ? 0.95 : 0.85)
+            fill = NSColor(red: 0.051, green: 0.027, blue: 0.082, alpha: isHighlighted ? 0.95 : 0.85)
             border = NSColor.white.withAlphaComponent(isHighlighted ? 0.2 : 0.12)
         }
 

@@ -1,32 +1,33 @@
 import SwiftUI
 
-/// "Dusk": the colours, sizes and type shared by every screen.
+/// "Night": near-black and one violet, with white type.
 enum Theme {
-    static let ink = Color(hex: 0x130C20)
-    static let deep = Color(hex: 0x0E0818)
-    static let accent = Color(hex: 0x8B4AE3)
-    static let focus = Color(hex: 0xC2A4F4)
-    static let pink = Color(hex: 0xF25FB0)
-    static let blue = Color(hex: 0x4F7BFF)
-    static let amber = Color(hex: 0xFF9E6B)
+    static let ink = Color(hex: 0x0D0715)
+    static let deep = Color(hex: 0x08040D)
+    static let accent = Color(hex: 0xA24BF0)
+    /// The violet of words: one in each headline, and small highlights.
+    static let highlight = Color(hex: 0xC266FF)
+    static let focus = Color(hex: 0xCFA3FF)
+    static let outline = Color(hex: 0xBA78FF).opacity(0.55)
 
-    static let text = Color(hex: 0xF0E8FF)
-    static let secondary = Color(hex: 0xBDB2D2)
-    static let muted = Color(hex: 0x968CAC)
+    static let text = Color.white
+    static let secondary = Color(hex: 0xC4BCD1)
+    static let muted = Color(hex: 0x948BA3)
 
     static let success = Color(hex: 0x6FD6A0)
     static let warning = Color(hex: 0xFFB35C)
     static let danger = Color(hex: 0xFF8B98)
 
-    /// Glass over the wave: dark enough to read on, thin enough to see it move.
-    static let panel = ink.opacity(0.58)
-    static let line = text.opacity(0.11)
+    /// Glass over the light: thin enough to see the grid and the glow through it.
+    static let panel = deep.opacity(0.34)
+    static let line = Color(hex: 0xB26CFF).opacity(0.2)
     static let raised = text.opacity(0.06)
-    static let selection = accent.opacity(0.28)
+    /// What the cursor is on. A soft fill and nothing else.
+    static let selection = text.opacity(0.09)
 
-    static let smallRadius: CGFloat = 8
+    static let smallRadius: CGFloat = 10
     static let radius: CGFloat = 14
-    static let panelRadius: CGFloat = 22
+    static let panelRadius: CGFloat = 24
 
     /// Selection and page changes.
     static let motion = Animation.spring(response: 0.32, dampingFraction: 0.84)

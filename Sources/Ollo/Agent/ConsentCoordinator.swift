@@ -188,16 +188,7 @@ private struct ConsentPromptView: View {
             HStack(spacing: 12) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 12)
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    Color(red: 0.62, green: 0.57, blue: 1.0),
-                                    Color(red: 0.37, green: 0.36, blue: 0.91),
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
+                        .fill(Theme.accent)
 
                     Image(systemName: "viewfinder")
                         .font(.system(size: 18, weight: .semibold))
@@ -253,12 +244,12 @@ private struct ConsentPromptView: View {
         }
         .padding(20)
         .frame(width: 440)
-        .background(Color(red: 0.075, green: 0.078, blue: 0.095))
+        .background(Theme.ink)
         .foregroundStyle(.white)
         .clipShape(RoundedRectangle(cornerRadius: 18))
         .overlay {
             RoundedRectangle(cornerRadius: 18)
-                .stroke(.white.opacity(0.1), lineWidth: 1)
+                .stroke(Theme.line, lineWidth: 1)
         }
         .preferredColorScheme(.dark)
     }
@@ -276,18 +267,13 @@ private struct PromptButtonStyle: ButtonStyle {
             .frame(height: 30)
             .background(
                 kind == .primary
-                    ? Color(red: 0.45, green: 0.42, blue: 0.93).opacity(configuration.isPressed ? 0.75 : 1)
-                    : Color.white.opacity(configuration.isPressed ? 0.12 : 0.07),
-                in: RoundedRectangle(cornerRadius: 8)
+                    ? Theme.accent.opacity(configuration.isPressed ? 0.75 : 1)
+                    : Color.white.opacity(configuration.isPressed ? 0.1 : 0),
+                in: RoundedRectangle(cornerRadius: Theme.smallRadius)
             )
             .overlay {
-                RoundedRectangle(cornerRadius: 8)
-                    .stroke(
-                        kind == .primary
-                            ? Color(red: 0.62, green: 0.57, blue: 1.0).opacity(0.9)
-                            : Color.white.opacity(0.12),
-                        lineWidth: 1
-                    )
+                RoundedRectangle(cornerRadius: Theme.smallRadius)
+                    .strokeBorder(kind == .primary ? Theme.accent : Theme.outline, lineWidth: 1)
             }
             .contentShape(Rectangle())
     }
