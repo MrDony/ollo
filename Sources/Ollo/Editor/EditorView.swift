@@ -2,13 +2,12 @@ import AppKit
 import SwiftUI
 
 private enum Palette {
-    static let background = Color(red: 0.075, green: 0.078, blue: 0.095)
-    static let accent = Color(red: 0.45, green: 0.42, blue: 0.93)
-    static let chip = Color.white.opacity(0.07)
+    static let accent = Theme.accent
+    static let chip = Theme.ink.opacity(0.82)
 }
 
 /// A small rounded chip, like the shortcut chips in the launcher.
-private struct Chip: ButtonStyle {
+private struct ToolChip: ButtonStyle {
     var active = false
     var prominent = false
 
@@ -45,6 +44,7 @@ struct EditorView: View {
     @State private var textValue = ""
     @State private var status = ""
     @State private var discardArmed = false
+    @Environment(\.controlActiveState) private var controlState
     @FocusState private var textFocused: Bool
     @FocusState private var rootFocused: Bool
 
@@ -70,7 +70,7 @@ struct EditorView: View {
             canvasArea
             statusBar
         }
-        .background(Palette.background)
+        .background { GradientWave(animates: controlState != .inactive) }
         .preferredColorScheme(.dark)
         .focusable()
         .focused($rootFocused)
@@ -99,7 +99,7 @@ struct EditorView: View {
                 Button { select(item) } label: {
                     shortcut(key(for: item).uppercased(), label(for: item))
                 }
-                .buttonStyle(Chip(active: tool == item))
+                .buttonStyle(ToolChip(active: tool == item))
             }
 
             HStack(spacing: 7) {
@@ -124,25 +124,25 @@ struct EditorView: View {
             Button { history.apply { $0.rotateClockwise(currentSize: imageSize) } } label: {
                 shortcut("⌘R", "Rotate")
             }
-            .buttonStyle(Chip())
+            .buttonStyle(ToolChip())
             .keyboardShortcut("r", modifiers: .command)
 
             Button { history.undo() } label: { shortcut("⌘Z", "Undo") }
-                .buttonStyle(Chip())
+                .buttonStyle(ToolChip())
                 .keyboardShortcut("z", modifiers: .command)
                 .disabled(!history.canUndo)
             Button { history.redo() } label: { shortcut("⇧⌘Z", "Redo") }
-                .buttonStyle(Chip())
+                .buttonStyle(ToolChip())
                 .keyboardShortcut("z", modifiers: [.command, .shift])
                 .disabled(!history.canRedo)
 
             Spacer()
 
             Button { copy() } label: { shortcut("⌘C", "Copy") }
-                .buttonStyle(Chip())
+                .buttonStyle(ToolChip())
                 .keyboardShortcut("c", modifiers: .command)
             Button { save() } label: { shortcut("⌘S", "Save copy") }
-                .buttonStyle(Chip(prominent: true))
+                .buttonStyle(ToolChip(prominent: true))
                 .keyboardShortcut("s", modifiers: .command)
         }
         .padding(.horizontal, 14)
@@ -153,7 +153,7 @@ struct EditorView: View {
     private var statusBar: some View {
         HStack(spacing: 8) {
             Circle()
-                .fill(Color(red: 0.43, green: 0.83, blue: 0.62))
+                .fill(Theme.success)
                 .frame(width: 6, height: 6)
                 .opacity(status.hasPrefix("Saved") || status == "Copied" ? 1 : 0)
             Text(status.isEmpty ? hint : status)
@@ -165,7 +165,10 @@ struct EditorView: View {
                 .foregroundStyle(.white.opacity(0.4))
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 9)
+        .padding(.vertical, 5)
+        .background(Theme.ink.opacity(0.82), in: Capsule())
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
     }
 
     private var hint: String {
@@ -215,7 +218,7 @@ struct EditorView: View {
             .position(x: origin.x + w / 2, y: origin.y + h / 2)
         }
         .padding(10)
-        .background(.black.opacity(0.25), in: RoundedRectangle(cornerRadius: 14))
+        .background(Theme.ink.opacity(0.94), in: RoundedRectangle(cornerRadius: Theme.radius))
         .padding(.horizontal, 14)
     }
 

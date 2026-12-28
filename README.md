@@ -87,8 +87,9 @@ Sources/Ollo/
 │   └── ScreenshotService.swift
 ├── Views/
 │   ├── ContentView.swift
+│   ├── Theme/          colours, shared components, the background wave
 │   └── Components/
-│       ├── CaptureActionCard.swift
+│       ├── CaptureActionRow.swift
 │       └── WindowPickerView.swift
 └── Resources/
     └── app.json
@@ -150,7 +151,11 @@ Quality, format (PNG or JPG), show cursor, screenshot folder (↵ chooses, ← r
 
 Using Raycast, Alfred or Spotlight on ⌥Space? macOS does not report that another app has the same keys, so both may open: pick a different shortcut in one of them.
 
-### Menu bar
+### Look
+
+A violet gradient wave flows behind every screen; it travels when you change screen and ripples when you move the selection. It holds still with Reduce Motion, and is not drawn while Ollo is closed. The app icon is rendered by `scripts/make-icon.swift`.
+
+## Menu bar
 
 Ollo's icon in the menu bar shows that it is running, and opens the launcher, the library and Settings, captures the screen, or quits. It can be switched off in Settings.
 

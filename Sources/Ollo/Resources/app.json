@@ -123,10 +123,6 @@
         "cancelButton": "Cancel",
         "captureButton": "Capture  ↵"
     },
-    "window": {
-        "minWidth": 760,
-        "minHeight": 620
-    },
     "controls": {
         "directionUp": "up",
         "directionDown": "down",
@@ -150,7 +146,7 @@
         "untitledWindow": "Untitled Window",
         "refreshButton": "Refresh",
         "thumbnailLoadingMessage": "Loading previews...",
-        "selectionHint": "Use ↑ ↓ to select, Return to capture",
+        "selectionHint": "↑↓←→ move   ↵ capture   esc back",
         "otherDesktopBadge": "Other desktop or minimized"
     },
     "library": {

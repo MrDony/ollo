@@ -8,8 +8,6 @@ struct ActivityLogView: View {
     @State private var filter: ActivityHistory.Filter = .all
     @State private var selected = 0
 
-    private let accent = Color(red: 0.52, green: 0.47, blue: 0.95)
-
     private var config: ActivitySettings { AppConfig.shared.activity }
 
     private var visible: [AuditEntry] { entries.filter(filter.includes) }
@@ -25,17 +23,7 @@ struct ActivityLogView: View {
                     Button {
                         filter = option
                     } label: {
-                        Text(title(for: option))
-                            .font(.system(size: 11, weight: .semibold))
-                            .padding(.horizontal, 10)
-                            .frame(height: 24)
-                            .background(
-                                filter == option
-                                    ? Color(red: 0.45, green: 0.42, blue: 0.93)
-                                    : Color.white.opacity(0.06),
-                                in: RoundedRectangle(cornerRadius: 7)
-                            )
-                            .foregroundStyle(filter == option ? .white : .white.opacity(0.6))
+                        Chip(text: title(for: option), isSelected: filter == option)
                     }
                     .buttonStyle(.plain)
                 }
@@ -45,7 +33,7 @@ struct ActivityLogView: View {
                 Button(action: showFile) {
                     Text(config.showFile)
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.5))
+                        .foregroundStyle(Theme.muted)
                 }
                 .buttonStyle(.plain)
             }
@@ -55,12 +43,12 @@ struct ActivityLogView: View {
                 config.targetColumn, config.resultColumn
             )
             .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(.white.opacity(0.42))
+            .foregroundStyle(Theme.muted)
 
             if visible.isEmpty {
                 Text(config.empty)
                     .font(.system(size: 12))
-                    .foregroundStyle(.white.opacity(0.35))
+                    .foregroundStyle(Theme.muted)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 rows
@@ -68,10 +56,7 @@ struct ActivityLogView: View {
 
             detail
 
-            Text(config.keysHint)
-                .font(.system(size: 10))
-                .foregroundStyle(.white.opacity(0.4))
-                .frame(maxWidth: .infinity)
+            KeyHints(text: config.keysHint)
         }
         .onAppear { entries = ActivityHistory.load(from: FileAuditLog.defaultURL) }
         .onChange(of: filter) { _, _ in selected = 0 }
@@ -107,18 +92,13 @@ struct ActivityLogView: View {
             ActivityHistory.time(entry.time), entry.client, action(of: entry),
             ActivityHistory.target(of: entry), ActivityHistory.result(of: entry),
             resultColor: entry.outcome == "ok"
-                ? Color(red: 0.43, green: 0.83, blue: 0.62) : .orange
+                ? Theme.success : Theme.warning
         )
         .font(.system(size: 11))
         .frame(height: 26)
         .background(
-            isSelected ? Color(red: 0.17, green: 0.16, blue: 0.27) : Color.white.opacity(0.025),
-            in: RoundedRectangle(cornerRadius: 7)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: 7)
-                .stroke(isSelected ? accent.opacity(0.9) : .clear, lineWidth: 1)
-        }
+            SelectionBackground(
+                isSelected: isSelected, radius: Theme.smallRadius, resting: Theme.raised.opacity(0.5)))
         .contentShape(Rectangle())
     }
 
@@ -133,7 +113,7 @@ struct ActivityLogView: View {
             Text(action).frame(width: 88, alignment: .leading)
             Text(target).frame(maxWidth: .infinity, alignment: .leading)
             Text(result)
-                .foregroundStyle(resultColor ?? .white.opacity(0.42))
+                .foregroundStyle(resultColor ?? Theme.muted)
                 .frame(width: 104, alignment: .leading)
         }
         .lineLimit(1)
@@ -146,10 +126,10 @@ struct ActivityLogView: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(current.map { $0.detail } ?? " ")
             Text(current.map { $0.program } ?? " ")
-                .foregroundStyle(.white.opacity(0.35))
+                .foregroundStyle(Theme.muted)
         }
         .font(.system(size: 10))
-        .foregroundStyle(.white.opacity(0.6))
+        .foregroundStyle(Theme.secondary)
         .lineLimit(1)
         .truncationMode(.middle)
         .padding(.horizontal, 10)

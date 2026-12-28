@@ -42,8 +42,6 @@ struct SettingsView: View {
         case activityLog
     }
 
-    private let accent = Color(red: 0.52, green: 0.47, blue: 0.95)
-
     private var config: SettingsPageSettings {
         AppConfig.shared.settings
     }
@@ -125,6 +123,9 @@ struct SettingsView: View {
 
     private var list: some View {
         VStack(spacing: 10) {
+            ScreenTitle(title: "Settings")
+                .padding(.horizontal, 4)
+
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
@@ -190,9 +191,7 @@ struct SettingsView: View {
                 }
             }
 
-            Text(config.keysHint)
-                .font(.system(size: 10))
-                .foregroundStyle(.white.opacity(0.4))
+            KeyHints(text: config.keysHint)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -211,11 +210,11 @@ struct SettingsView: View {
 
                 if let detail {
                     Text(detail)
-                        .foregroundStyle(.white.opacity(0.28))
+                        .foregroundStyle(Theme.muted)
                 }
             }
             .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(.white.opacity(0.42))
+            .foregroundStyle(Theme.muted)
             .padding(.leading, 4)
 
             content()
@@ -225,7 +224,7 @@ struct SettingsView: View {
     private func emptyNote(_ text: String) -> some View {
         Text(text)
             .font(.system(size: 11))
-            .foregroundStyle(.white.opacity(0.35))
+            .foregroundStyle(Theme.muted)
             .padding(.leading, 4)
     }
 
@@ -242,17 +241,7 @@ struct SettingsView: View {
         .padding(.horizontal, 14)
         .frame(height: 38)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            isFocused ? Color(red: 0.17, green: 0.16, blue: 0.27) : Color.white.opacity(0.035),
-            in: RoundedRectangle(cornerRadius: 10)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: 10)
-                .stroke(
-                    isFocused ? accent.opacity(0.9) : Color.white.opacity(0.07),
-                    lineWidth: 1
-                )
-        }
+        .background(SelectionBackground(isSelected: isFocused, radius: 12, resting: Theme.raised))
         .contentShape(Rectangle())
         .id(row)
         .onTapGesture {
@@ -273,7 +262,7 @@ struct SettingsView: View {
             if focus == row {
                 Text(action.isEmpty ? "↵" : "↵ \(action)")
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(accent)
+                    .foregroundStyle(Theme.focus)
             }
         }
     }
@@ -287,7 +276,7 @@ struct SettingsView: View {
 
             Text(exampleSize(for: quality))
                 .font(.system(size: 10, design: .monospaced))
-                .foregroundStyle(.white.opacity(0.4))
+                .foregroundStyle(Theme.muted)
 
             HStack(spacing: 4) {
                 ForEach(CaptureQuality.allCases) { option in
@@ -295,17 +284,7 @@ struct SettingsView: View {
                         quality = option
                         focus = .quality
                     } label: {
-                        Text(title(for: option))
-                            .font(.system(size: 11, weight: .semibold))
-                            .padding(.horizontal, 10)
-                            .frame(height: 24)
-                            .background(
-                                quality == option
-                                    ? Color(red: 0.45, green: 0.42, blue: 0.93)
-                                    : Color.white.opacity(0.06),
-                                in: RoundedRectangle(cornerRadius: 7)
-                            )
-                            .foregroundStyle(quality == option ? .white : .white.opacity(0.6))
+                        Chip(text: title(for: option), isSelected: quality == option)
                     }
                     .buttonStyle(.plain)
                 }
@@ -326,7 +305,7 @@ struct SettingsView: View {
                         format = option
                         focus = .format
                     } label: {
-                        chipLabel(option.fileExtension.uppercased(), selected: format == option)
+                        Chip(text: option.fileExtension.uppercased(), isSelected: format == option)
                     }
                     .buttonStyle(.plain)
                 }
@@ -347,7 +326,7 @@ struct SettingsView: View {
                         focus = row
                         setToggle(row, value)
                     } label: {
-                        chipLabel(value ? config.on : config.off, selected: isOn == value)
+                        Chip(text: value ? config.on : config.off, isSelected: isOn == value)
                     }
                     .buttonStyle(.plain)
                 }
@@ -364,14 +343,14 @@ struct SettingsView: View {
 
             Text(StorageLocation.isCustom() ? displayPath(folderPath) : config.folderDefault)
                 .font(.system(size: 11))
-                .foregroundStyle(.white.opacity(0.5))
+                .foregroundStyle(Theme.muted)
                 .lineLimit(1)
                 .truncationMode(.head)
 
             if focus == .folder {
                 Text("↵ \(config.folderChoose)" + (StorageLocation.isCustom() ? "   \(config.folderReset)" : ""))
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(accent)
+                    .foregroundStyle(Theme.focus)
             }
         }
     }
@@ -390,18 +369,18 @@ struct SettingsView: View {
             if let note = shortcutNote, note.action == action {
                 Text(note.text)
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Theme.warning)
             } else if focus == row && recording == nil {
                 Text(config.shortcutChange)
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(accent)
+                    .foregroundStyle(Theme.focus)
             }
 
-            chipLabel(
-                recording == action
+            Chip(
+                text: recording == action
                     ? config.shortcutRecording
                     : (shortcuts[action] ?? action.defaultShortcut).display,
-                selected: recording == action
+                isSelected: recording == action
             )
         }
     }
@@ -441,18 +420,6 @@ struct SettingsView: View {
         NotificationCenter.default.post(name: .olloShortcutsChanged, object: nil)
     }
 
-    private func chipLabel(_ text: String, selected: Bool) -> some View {
-        Text(text)
-            .font(.system(size: 11, weight: .semibold))
-            .padding(.horizontal, 10)
-            .frame(height: 24)
-            .background(
-                selected ? Color(red: 0.45, green: 0.42, blue: 0.93) : Color.white.opacity(0.06),
-                in: RoundedRectangle(cornerRadius: 7)
-            )
-            .foregroundStyle(selected ? .white : .white.opacity(0.6))
-    }
-
     private func displayPath(_ path: String) -> String {
         path.replacingOccurrences(of: NSHomeDirectory(), with: "~")
     }
@@ -467,18 +434,18 @@ struct SettingsView: View {
             } else {
                 Image(systemName: "plus")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(Theme.muted)
 
                 Text(config.blockedAddLabel)
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(Theme.secondary)
 
                 Spacer(minLength: 8)
 
                 if focus == .addBlocked {
                     Text("↵")
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(accent)
+                        .foregroundStyle(Theme.focus)
                 }
             }
         }

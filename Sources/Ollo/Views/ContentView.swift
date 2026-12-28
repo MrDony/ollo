@@ -14,39 +14,47 @@ struct ContentView: View {
     @State private var showingWindowPicker = false
     @State private var showingDisplayPicker = false
     @State private var copyModeEnabled = SettingsStore.shared.copyModeEnabled
-    @FocusState private var focusedAction: CaptureAction?
 
-    private let columns = [
-        GridItem(.flexible(), spacing: 12),
-        GridItem(.flexible(), spacing: 12),
-    ]
+    /// The screen on show, in the same order of precedence as `page`.
+    private var scene: WaveScene {
+        if showingLibrary { return .library }
+        if showingSettings { return showingActivity ? .activity : .settings }
+        if showingWindowPicker { return .windows }
+        if showingDisplayPicker { return .displays }
+        return .home
+    }
+
+    private var place: RailView.Place {
+        switch scene {
+        case .library: .library
+        case .settings, .activity: .settings
+        case .home, .windows, .displays: .capture
+        }
+    }
 
     // MARK: - Body
     var body: some View {
-        VStack(spacing: 0) {
-            header
-                .padding(.bottom, 24)
+        HStack(spacing: 10) {
+            RailView(place: place, go: go)
 
-            if showingLibrary {
-                libraryView
-            } else if showingSettings {
-                settingsView
-            } else if showingWindowPicker {
-                windowPickerView
-            } else if showingDisplayPicker {
-                displayPickerView
-            } else {
-                launcherView
-            }
-
-            Spacer(minLength: 20)
-            footer
+            page
+                .padding(16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+                .glassPanel()
         }
-        .padding(28)
-        .background(Color(red: 0.075, green: 0.078, blue: 0.095))
-        .foregroundStyle(.white)
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background { GradientWave() }
+        .ignoresSafeArea()
+        .foregroundStyle(Theme.text)
+        .tint(Theme.accent)
         .preferredColorScheme(.dark)
-        .onMoveCommand(perform: moveSelection)
+        .animation(Theme.motion, value: scene)
+        .onChange(of: scene) { _, scene in
+            WaveState.shared.show(scene)
+            NotificationCenter.default.post(name: .olloSceneChanged, object: scene)
+        }
         .onReceive(
             NotificationCenter.default.publisher(for: .olloNavigateSelection)
         ) { notification in
@@ -61,6 +69,11 @@ struct ContentView: View {
                 return
             }
 
+            // The wave rolls along with the selection, on every screen.
+            let forward = direction == AppConfig.shared.controls.directionDown
+                || direction == AppConfig.shared.controls.directionRight
+            WaveState.shared.nudge(forward ? 1 : -1)
+
             // Subviews handle their own arrow-key navigation.
             guard !showingWindowPicker,
                 !showingDisplayPicker,
@@ -71,14 +84,12 @@ struct ContentView: View {
             }
 
             switch direction {
-            case AppConfig.shared.controls.directionLeft:
-                moveSelection(.left)
-            case AppConfig.shared.controls.directionRight:
-                moveSelection(.right)
-            case AppConfig.shared.controls.directionUp:
-                moveSelection(.up)
-            case AppConfig.shared.controls.directionDown:
-                moveSelection(.down)
+            case AppConfig.shared.controls.directionLeft,
+                AppConfig.shared.controls.directionUp:
+                moveSelection(-1)
+            case AppConfig.shared.controls.directionRight,
+                AppConfig.shared.controls.directionDown:
+                moveSelection(1)
             default:
                 break
             }
@@ -122,19 +133,7 @@ struct ContentView: View {
 
             guard !showingWindowPicker, !showingDisplayPicker, !showingSettings else { return }
 
-            copyModeEnabled.toggle()
-
-            let settings = AppConfig.shared.copyMode
-            GeneralUtils.generateToast(
-                title: copyModeEnabled
-                    ? settings.enabledLabel
-                    : settings.disabledLabel,
-                message: copyModeEnabled
-                    ? settings.enabledMessage
-                    : settings.disabledMessage,
-                thumbnailUrl: nil,
-                type: GeneralUtils.INFO_TOAST_TYPE
-            )
+            toggleCopyMode()
         }
         .onReceive(
             NotificationCenter.default.publisher(for: .olloOpenScreenshotsLibrary)
@@ -193,18 +192,6 @@ struct ContentView: View {
         .onChange(of: copyModeEnabled) { _, enabled in
             SettingsStore.shared.copyModeEnabled = enabled
         }
-        .onKeyPress(.return) {
-            guard !showingLibrary,
-                !showingSettings,
-                !showingWindowPicker,
-                !showingDisplayPicker
-            else {
-                return .ignored
-            }
-
-            perform(selectedAction)
-            return .handled
-        }
         .overlay(alignment: .top) {
             if let toast {
                 ScreenshotToastView(
@@ -237,44 +224,104 @@ struct ContentView: View {
 
     }
 
+    @ViewBuilder
+    private var page: some View {
+        if showingLibrary {
+            libraryView
+        } else if showingSettings {
+            settingsView
+        } else if showingWindowPicker {
+            windowPickerView
+        } else if showingDisplayPicker {
+            displayPickerView
+        } else {
+            launcherView
+        }
+    }
+
     private var launcherView: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            LazyVGrid(columns: columns, spacing: 12) {
-                ForEach(CaptureAction.allCases) { action in
-                    CaptureActionCard(
-                        action: action,
-                        isSelected: selectedAction == action,
-                        onSelect: {
-                            selectedAction = action
-                            perform(action)
-                        }
-                    )
-                    .focused($focusedAction, equals: action)
-                    .onHover { hovering in
-                        if hovering {
-                            withAnimation(.easeOut(duration: 0.12)) {
-                                selectedAction = action
-                            }
-                        }
-                    }
+        VStack(spacing: 4) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Capture")
+                    .font(.system(size: 17, weight: .semibold))
+                Spacer()
+                Text(SettingsStore.shared.shortcut(for: .openOllo).display)
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundStyle(Theme.muted)
+            }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 8)
+
+            ForEach(CaptureAction.allCases) { action in
+                CaptureActionRow(
+                    action: action,
+                    isSelected: selectedAction == action,
+                    onSelect: { perform(action) }
+                )
+                .onHover { hovering in
+                    if hovering { selectedAction = action }
                 }
             }
+
+            Spacer(minLength: 8)
+
+            copyModeSwitch
+
+            KeyHints(text: "↑↓ move   ↵ capture   esc close")
+                .padding(.top, 8)
         }
+        .transition(pageTransition)
         .onReceive(NotificationCenter.default.publisher(for: .olloPickAction)) { note in
             guard let action = note.object as? CaptureAction else { return }
             perform(action)
         }
     }
 
+    private var copyModeSwitch: some View {
+        Button(action: toggleCopyMode) {
+            HStack(spacing: 12) {
+                Image(systemName: "doc.on.clipboard")
+                    .foregroundStyle(copyModeEnabled ? Theme.success : Theme.muted)
+
+                Text("Copy Mode")
+                    .font(.system(size: 13, weight: .medium))
+
+                Spacer()
+
+                KeyCap(key: "⌘C")
+
+                Capsule()
+                    .fill(copyModeEnabled ? Theme.accent : Theme.text.opacity(0.16))
+                    .frame(width: 34, height: 20)
+                    .overlay(alignment: copyModeEnabled ? .trailing : .leading) {
+                        Circle()
+                            .fill(.white)
+                            .padding(2)
+                    }
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 42)
+            .background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.radius))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .animation(Theme.motion, value: copyModeEnabled)
+        .accessibilityLabel("Copy Mode \(copyModeEnabled ? "on" : "off")")
+    }
+
+    private var pageTransition: AnyTransition {
+        .opacity.combined(with: .offset(x: 24))
+    }
+
     private var settingsView: some View {
         SettingsView(isEditing: $settingsEditing, showingActivity: $showingActivity)
             .onDisappear { showingActivity = false }
-            .transition(.opacity.combined(with: .move(edge: .trailing)))
+            .transition(pageTransition)
     }
 
     private var libraryView: some View {
         ScreenshotLibraryView(isEditing: $libraryEditing)
-            .transition(.opacity.combined(with: .move(edge: .trailing)))
+            .transition(pageTransition)
     }
 
     private var windowPickerView: some View {
@@ -302,7 +349,7 @@ struct ContentView: View {
             }
 
         )
-        .transition(.opacity.combined(with: .move(edge: .trailing)))
+        .transition(pageTransition)
     }
 
     private var displayPickerView: some View {
@@ -330,197 +377,44 @@ struct ContentView: View {
                 )
             }
         )
-        .transition(.opacity.combined(with: .move(edge: .trailing)))
-    }
-
-    // MARK: - Header
-    private var header: some View {
-        HStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 14)
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                Color(red: 0.62, green: 0.57, blue: 1.0),
-                                Color(red: 0.37, green: 0.36, blue: 0.91),
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-
-                Image(systemName: "viewfinder")
-                    .font(.system(size: 23, weight: .semibold))
-                    .foregroundStyle(.white)
-            }
-            .frame(width: 48, height: 48)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text("ollo")
-                    .font(.system(size: 25, weight: .bold, design: .rounded))
-
-                Text(
-                    showingLibrary
-                        ? "Your capture library"
-                        : showingSettings ? "Settings" : "Capture something worth keeping"
-                )
-                    .font(.system(size: 12))
-                    .foregroundStyle(.white.opacity(0.52))
-            }
-
-            Spacer()
-
-            Button {
-                withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
-                    showingLibrary = false
-                    showingSettings.toggle()
-                }
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: showingSettings ? "arrow.left" : "gearshape")
-                        .font(.system(size: 11, weight: .medium))
-
-                    if !showingSettings {
-                        Text(AppConfig.shared.settings.openHint)
-                            .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    }
-                }
-                .foregroundStyle(.white.opacity(0.42))
-                .padding(.horizontal, 12)
-                .frame(height: 38)
-                .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
-            }
-            .buttonStyle(.plain)
-            .help(showingSettings ? "Back to capture actions" : "Settings")
-
-            Button {
-                withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
-                    showingSettings = false
-                    showingLibrary.toggle()
-                }
-            } label: {
-                HStack(spacing: 8) {  // Explicitly groups and spaces the elements
-                    Image(systemName: showingLibrary ? "arrow.left" : "clock.arrow.circlepath")
-                        .font(.system(size: 11, weight: .medium))
-
-                    if !showingLibrary {
-                        Text("⌘ R")
-                            .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    }
-                }
-                .foregroundStyle(.white.opacity(0.42))
-                .padding(.horizontal, 12)  // Adds breathing room inside the shared container
-                .frame(height: 38)  // Keeps a consistent touch target height
-                .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))  // Applies background to the entire HStack
-            }
-            .buttonStyle(.plain)
-            .help(showingLibrary ? "Back to capture actions" : "Recent captures")
-        }
-    }
-
-    // MARK: - Footer
-    private var footer: some View {
-        HStack(spacing: 10) {
-            Circle()
-                .fill(Color(red: 0.43, green: 0.83, blue: 0.62))
-                .frame(width: 6, height: 6)
-
-            Text("OLLO PROTOTYPE")
-                .tracking(1.2)
-                .padding(.vertical, 9)
-
-            Spacer()
-
-            if !showingLibrary && !showingSettings {
-                Button {
-                    copyModeEnabled.toggle()
-
-                    let settings = AppConfig.shared.copyMode
-                    GeneralUtils.generateToast(
-                        title: copyModeEnabled
-                            ? settings.enabledLabel
-                            : settings.disabledLabel,
-                        message: copyModeEnabled
-                            ? settings.enabledMessage
-                            : settings.disabledMessage,
-                        thumbnailUrl: nil,
-                        type: GeneralUtils.INFO_TOAST_TYPE
-                    )
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "doc.on.clipboard")
-
-                        Text(copyModeEnabled ? "Copy Mode On " : "Copy Mode Off")
-                            .font(.system(size: 11, design: .monospaced))
-
-                        Text("⌘ C")
-                            .font(.system(size: 9, design: .monospaced))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 3)
-                            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background(
-                        copyModeEnabled
-                            ? Color(red: 0.24, green: 0.32, blue: 0.27)
-                            : Color.white.opacity(0.06),
-                        in: RoundedRectangle(cornerRadius: 8)
-                    )
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 8)
-                            .stroke(
-                                copyModeEnabled
-                                    ? Color.green.opacity(0.4)
-                                    : Color.white.opacity(0.08),
-                                lineWidth: 1
-                            )
-                    }
-                }
-                .buttonStyle(.plain)
-
-                Text("↑ ↓ Navigate")
-                Text("↵ Select")
-                Text("esc Close")
-            }
-        }
-        .font(.system(size: 10, weight: .medium))
-        .foregroundStyle(.white.opacity(0.48))
+        .transition(pageTransition)
     }
 
     // MARK: - local helpers
 
-    private func moveSelection(_ direction: MoveCommandDirection) {
+    private func moveSelection(_ offset: Int) {
         let actions = CaptureAction.allCases
-        guard !showingLibrary, !showingSettings else { return }
+        guard scene == .home else { return }
 
-        let currentIndex = actions.firstIndex(of: selectedAction) ?? 0
-        let columns = 2
-        var nextIndex = currentIndex
+        let index = actions.firstIndex(of: selectedAction) ?? 0
 
-        switch direction {
-        case .left:
-            nextIndex = currentIndex == 0 ? actions.count - 1 : currentIndex - 1
-        case .right:
-            nextIndex = (currentIndex + 1) % actions.count
-        case .up:
-            nextIndex =
-                currentIndex >= columns
-                ? currentIndex - columns
-                : min(actions.count - 1, currentIndex + columns)
-        case .down:
-            nextIndex =
-                currentIndex + columns < actions.count
-                ? currentIndex + columns
-                : currentIndex % columns
-        @unknown default:
-            break
+        withAnimation(Theme.motion) {
+            selectedAction = actions[(index + offset + actions.count) % actions.count]
         }
+    }
 
-        withAnimation(.spring(response: 0.22, dampingFraction: 0.78)) {
-            selectedAction = actions[nextIndex]
-            focusedAction = actions[nextIndex]
+    private func go(_ place: RailView.Place) {
+        withAnimation(Theme.motion) {
+            settingsEditing = false
+            libraryEditing = false
+            showingActivity = false
+            showingWindowPicker = false
+            showingDisplayPicker = false
+            showingLibrary = place == .library
+            showingSettings = place == .settings
         }
+    }
+
+    private func toggleCopyMode() {
+        copyModeEnabled.toggle()
+
+        let settings = AppConfig.shared.copyMode
+        GeneralUtils.generateToast(
+            title: copyModeEnabled ? settings.enabledLabel : settings.disabledLabel,
+            message: copyModeEnabled ? settings.enabledMessage : settings.disabledMessage,
+            thumbnailUrl: nil,
+            type: GeneralUtils.INFO_TOAST_TYPE
+        )
     }
 
     private func goBackIfRequired() {

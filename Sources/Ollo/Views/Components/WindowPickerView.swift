@@ -14,6 +14,8 @@ struct WindowPickerView: View {
     @State private var isCapturing = false
     @State private var errorMessage: String?
 
+    private let columns = 3
+
     private var config: WindowPickerSettings {
         AppConfig.shared.windowPicker
     }
@@ -23,10 +25,8 @@ struct WindowPickerView: View {
     }
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             header
-
-            Divider()
 
             Group {
                 if isLoading {
@@ -76,42 +76,33 @@ struct WindowPickerView: View {
                 return
             }
 
-            switch direction {
-            case AppConfig.shared.controls.directionDown:
-                moveSelection(1)
-
-            case AppConfig.shared.controls.directionUp:
-                moveSelection(-1)
-
-            default:
-                break
+            if let step = GridStep.Direction(named: direction, controls: AppConfig.shared.controls) {
+                moveSelection(step)
             }
         }
 
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(config.title)
-                .font(.title2.bold())
-
-            Text(config.description)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        ScreenTitle(
+            title: config.title,
+            detail: isLoading ? nil : "\(windows.count) window\(windows.count == 1 ? "" : "s")")
     }
 
     private var windowList: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 10) {
+                LazyVGrid(
+                    columns: Array(
+                        repeating: GridItem(.flexible(), spacing: 12), count: columns),
+                    spacing: 12
+                ) {
                     ForEach(windows) { option in
                         windowRow(option)
                             .id(option.id)
                     }
                 }
-                .padding(.vertical, 4)
+                .padding(2)
             }
             .scrollIndicators(ScrollIndicatorVisibility.hidden)
             .onChange(of: selectedWindowID) { _, newValue in
@@ -130,78 +121,40 @@ struct WindowPickerView: View {
         return Button {
             selectedWindowID = option.id
         } label: {
-            HStack(spacing: 14) {
-                Group {
+            VStack(alignment: .leading, spacing: 8) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(Theme.raised)
+
                     if let image = thumbnails[option.id] {
                         Image(decorative: image, scale: 1)
                             .resizable()
                             .aspectRatio(contentMode: .fit)
+                            .padding(6)
                     } else {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(.white.opacity(0.06))
-
                             ProgressView()
                                 .controlSize(.small)
-                        }
                     }
                 }
-                .frame(width: 144, height: 88)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .frame(maxWidth: .infinity)
+                .frame(height: 128)
 
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(option.title)
-                        .font(.system(size: 13, weight: .semibold))
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
+                Text(option.title)
+                    .font(.system(size: 12, weight: .semibold))
+                    .lineLimit(1)
 
-                    Text(option.applicationName)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-
-                    if !option.isOnCurrentDesktop {
-                        Text(config.otherDesktopBadge)
-                            .font(.system(size: 9, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.7))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(
-                                .white.opacity(0.08),
-                                in: Capsule()
-                            )
-                    }
-                }
-
-                Spacer(minLength: 4)
-
-                if isSelected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(Color(red: 0.27, green: 0.26, blue: 0.37))
-                }
+                Text(
+                    option.isOnCurrentDesktop
+                        ? option.applicationName
+                        : "\(option.applicationName) · \(config.otherDesktopBadge)"
+                )
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.muted)
+                .lineLimit(1)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
+            .padding(8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                isSelected
-                    ? Color(red: 0.17, green: 0.16, blue: 0.27)
-                    : Color.white.opacity(0.035),
-                in: RoundedRectangle(cornerRadius: 12)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(
-                        isSelected
-                            ? Color(
-                                red: 0.52,
-                                green: 0.47,
-                                blue: 0.95
-                            ).opacity(0.9)
-                            : Color.white.opacity(0.07),
-                        lineWidth: 1
-                    )
-            }
+            .background(SelectionBackground(isSelected: isSelected, radius: 16))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -215,9 +168,7 @@ struct WindowPickerView: View {
                     .controlSize(.small)
             }
 
-            Text(config.selectionHint)
-                .font(.system(size: 10))
-                .foregroundStyle(.secondary)
+            KeyHints(text: config.selectionHint)
         }
     }
 
@@ -263,20 +214,14 @@ struct WindowPickerView: View {
         }
     }
 
-    private func moveSelection(_ offset: Int) {
+    private func moveSelection(_ direction: GridStep.Direction) {
         guard !windows.isEmpty, !isCapturing else { return }
 
-        let currentIndex =
-            windows.firstIndex {
-                $0.id == selectedWindowID
-            } ?? 0
+        let current = windows.firstIndex { $0.id == selectedWindowID } ?? 0
+        let next = GridStep.index(
+            from: current, moving: direction, columns: columns, count: windows.count)
 
-        let nextIndex = min(
-            max(currentIndex + offset, 0),
-            windows.count - 1
-        )
-
-        selectedWindowID = windows[nextIndex].id
+        selectedWindowID = windows[next].id
     }
 
     @MainActor

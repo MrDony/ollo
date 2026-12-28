@@ -129,7 +129,8 @@ private final class RegionOverlayView: NSView {
     private var grabbedRect = CGRect.zero
     private var didCommit = false
 
-    private let accent = NSColor(red: 0.52, green: 0.47, blue: 0.95, alpha: 1)
+    private let accent = NSColor(red: 0.545, green: 0.29, blue: 0.89, alpha: 1)
+    private let highlight = NSColor(red: 0.76, green: 0.64, blue: 0.96, alpha: 1)
     private let actionBar = NSStackView()
 
     override var acceptsFirstResponder: Bool { true }
@@ -340,12 +341,30 @@ private final class RegionOverlayView: NSView {
         accent.setStroke()
         path.stroke()
 
-        // Handles show that the selection can still be adjusted.
-        NSColor.white.setFill()
-        for x in [rect.minX, rect.midX, rect.maxX] {
-            for y in [rect.minY, rect.midY, rect.maxY] where !(x == rect.midX && y == rect.midY) {
-                NSBezierPath(ovalIn: NSRect(x: x - 3, y: y - 3, width: 6, height: 6)).fill()
+        // Viewfinder corners and edge dots: the selection can still be adjusted.
+        let arm = min(18, rect.width / 3, rect.height / 3)
+        let corners = NSBezierPath()
+        corners.lineWidth = 4
+        corners.lineCapStyle = .round
+        corners.lineJoinStyle = .round
+
+        for (x, dx) in [(rect.minX, 1.0), (rect.maxX, -1.0)] {
+            for (y, dy) in [(rect.minY, 1.0), (rect.maxY, -1.0)] {
+                corners.move(to: NSPoint(x: x + dx * arm, y: y))
+                corners.line(to: NSPoint(x: x, y: y))
+                corners.line(to: NSPoint(x: x, y: y + dy * arm))
             }
+        }
+
+        highlight.setStroke()
+        corners.stroke()
+
+        NSColor.white.setFill()
+        for point in [
+            NSPoint(x: rect.midX, y: rect.minY), NSPoint(x: rect.midX, y: rect.maxY),
+            NSPoint(x: rect.minX, y: rect.midY), NSPoint(x: rect.maxX, y: rect.midY),
+        ] {
+            NSBezierPath(ovalIn: NSRect(x: point.x - 3, y: point.y - 3, width: 6, height: 6)).fill()
         }
     }
 
@@ -364,7 +383,7 @@ private final class RegionOverlayView: NSView {
         let originX = min(max(rect.minX, bounds.minX), bounds.maxX - label.width)
         let labelRect = CGRect(x: originX, y: originY, width: label.width, height: label.height)
 
-        NSColor.black.withAlphaComponent(0.75).setFill()
+        NSColor(red: 0.075, green: 0.047, blue: 0.125, alpha: 0.92).setFill()
         NSBezierPath(roundedRect: labelRect, xRadius: 6, yRadius: 6).fill()
 
         text.draw(
@@ -380,6 +399,11 @@ private final class RegionOverlayView: NSView {
             .foregroundColor: NSColor.white.withAlphaComponent(0.85),
         ]
         let size = text.size(withAttributes: attributes)
+        let pill = NSRect(
+            x: bounds.midX - size.width / 2 - 18, y: bounds.midY - size.height / 2 - 9,
+            width: size.width + 36, height: size.height + 18)
+        NSColor(red: 0.075, green: 0.047, blue: 0.125, alpha: 0.88).setFill()
+        NSBezierPath(roundedRect: pill, xRadius: pill.height / 2, yRadius: pill.height / 2).fill()
         text.draw(
             at: NSPoint(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2),
             withAttributes: attributes
@@ -441,10 +465,10 @@ private final class OverlayButton: NSButton {
 
         switch style {
         case .primary:
-            fill = NSColor(red: 0.45, green: 0.42, blue: 0.93, alpha: isHighlighted ? 0.75 : 1)
-            border = NSColor(red: 0.62, green: 0.57, blue: 1.0, alpha: 0.9)
+            fill = NSColor(red: 0.545, green: 0.29, blue: 0.89, alpha: isHighlighted ? 0.75 : 1)
+            border = NSColor(red: 0.76, green: 0.64, blue: 0.96, alpha: 0.9)
         case .secondary:
-            fill = NSColor(white: 0.1, alpha: isHighlighted ? 0.95 : 0.85)
+            fill = NSColor(red: 0.075, green: 0.047, blue: 0.125, alpha: isHighlighted ? 0.95 : 0.85)
             border = NSColor.white.withAlphaComponent(isHighlighted ? 0.2 : 0.12)
         }
 

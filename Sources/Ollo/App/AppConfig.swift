@@ -30,7 +30,6 @@ struct AppConfig: Decodable {
     let menuBar: MenuBarSettings
     let activity: ActivitySettings
     let copyMode: CopyModeSettings
-    let window: WindowSettings
     let controls: Controls
 
     static let shared: AppConfig = {
@@ -216,11 +215,6 @@ struct CopyModeSettings: Decodable {
     let copyFailureMessage: String
     let shortcutKey: String
     let shortcutModifiers: [String]
-}
-
-struct WindowSettings: Decodable {
-    let minWidth: Int
-    let minHeight: Int
 }
 
 struct Controls: Decodable {

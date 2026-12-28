@@ -1,0 +1,83 @@
+import Foundation
+
+/// A value that glides to wherever it was last sent, computed from time alone so an
+/// animation can read it on any frame. Sending it somewhere new mid-flight continues
+/// from where it is, with the same speed, so nothing jumps.
+struct Glide {
+    private var target: Double
+    /// Distance and speed, relative to the target, at `start`.
+    private var offset = 0.0
+    private var velocity = 0.0
+    private var start = 0.0
+    /// Higher settles faster.
+    let stiffness: Double
+
+    init(_ value: Double, stiffness: Double = 3.2) {
+        target = value
+        self.stiffness = stiffness
+    }
+
+    var destination: Double { target }
+
+    func value(at time: Double) -> Double {
+        let t = max(0, time - start)
+        // Critically damped: the fastest approach that does not overshoot from rest.
+        return target + (offset + (velocity + stiffness * offset) * t) * exp(-stiffness * t)
+    }
+
+    private func speed(at time: Double) -> Double {
+        let t = max(0, time - start)
+        let b = velocity + stiffness * offset
+        return (velocity - stiffness * b * t) * exp(-stiffness * t)
+    }
+
+    mutating func move(to value: Double, at time: Double) {
+        // Both read the old curve, so take them before changing it.
+        let (current, moving) = (self.value(at: time), speed(at: time))
+        offset = current - value
+        velocity = moving
+        target = value
+        start = time
+    }
+}
+
+/// The screens of the launcher, as far as the background wave is concerned.
+enum WaveScene: CaseIterable {
+    case home, windows, displays, library, settings, activity
+
+    /// Where the crests sit: 0 is the bottom of the window, 1 the top.
+    var level: Double {
+        switch self {
+        case .home: 0.48
+        case .windows: 0.58
+        case .displays: 0.64
+        case .library: 0.40
+        case .settings: 0.72
+        case .activity: 0.54
+        }
+    }
+
+    /// How far along the wave each screen looks, so moving between screens travels.
+    var position: Double {
+        switch self {
+        case .home: 0
+        case .windows: 1.7
+        case .displays: 3.1
+        case .library: -2.3
+        case .settings: 4.6
+        case .activity: 6.0
+        }
+    }
+}
+
+extension WaveScene {
+    /// The window each screen is shown in.
+    var windowSize: CGSize {
+        switch self {
+        case .home: CGSize(width: 620, height: 500)
+        case .windows, .library: CGSize(width: 1000, height: 640)
+        case .displays: CGSize(width: 760, height: 480)
+        case .settings, .activity: CGSize(width: 860, height: 560)
+        }
+    }
+}

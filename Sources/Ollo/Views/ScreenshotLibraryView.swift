@@ -67,11 +67,7 @@ struct ScreenshotLibraryView: View {
     }
 
     private var content: some View {
-        VStack(spacing: 0) {
-            header
-
-            Divider()
-
+        Group {
             if let loadError {
                 ContentUnavailableView(
                     config.loadFailureTitle,
@@ -85,17 +81,23 @@ struct ScreenshotLibraryView: View {
                     description: Text(config.emptyMessage)
                 )
             } else {
-                HStack(spacing: 0) {
-                    screenshotList
-                        .frame(width: 260)
+                HStack(spacing: 14) {
+                    VStack(spacing: 10) {
+                        header
+                        screenshotList
+                    }
+                    .frame(width: 260)
 
-                    Divider()
+                    Rectangle()
+                        .fill(Theme.line)
+                        .frame(width: 1)
 
                     previewPanel
                         .frame(maxWidth: .infinity)
                 }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onReceive(
             NotificationCenter.default.publisher(for: .olloCopySelectedScreenshot)
         ) { _ in
@@ -173,7 +175,6 @@ struct ScreenshotLibraryView: View {
         ) { _ in
             isSearchFocused = true
         }
-        .frame(maxWidth: CGFloat(AppConfig.shared.window.minWidth))
         .onChange(of: searchQuery) { _, _ in
             pageLimit = config.pageSize
         }
@@ -185,54 +186,57 @@ struct ScreenshotLibraryView: View {
     // MARK: - Header
 
     private var header: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(config.title)
-                    .font(.title2.bold())
+        VStack(alignment: .leading, spacing: 10) {
+            ScreenTitle(
+                title: "Library",
+                detail: unread > 0
+                    ? "reading text, \(unread) left"
+                    : "\(screenshots.count) screenshot\(screenshots.count == 1 ? "" : "s")")
 
-                Text(
-                    "\(screenshots.count) screenshots"
-                        + (unread > 0 ? " · reading text, \(unread) left" : "")
-                )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.muted)
+
+                TextField("Name or text in picture", text: $searchQuery)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12))
+                    .focused($isSearchFocused)
+
+                KeyCap(key: "⌘F")
             }
-
-            Spacer()
-
-            TextField("⌘ F  name or text", text: $searchQuery)
-                .textFieldStyle(.plain)
-                .focused($isSearchFocused)
-                .padding(8)
-                .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
-                .frame(width: 180)
-
+            .padding(.leading, 12)
+            .padding(.trailing, 5)
+            .frame(height: 32)
+            .background(Theme.raised, in: Capsule())
+            .overlay(Capsule().stroke(isSearchFocused ? Theme.focus : Theme.line, lineWidth: 1))
         }
-        .padding()
+        .padding(.horizontal, 2)
     }
 
     // MARK: - Screenshot List
 
     private var screenshotList: some View {
         ScrollViewReader { proxy in
-            List(selection: selectedScreenshotID) {
-                ForEach(groupedScreenshots, id: \.date) { group in
-                    Section {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(groupedScreenshots, id: \.date) { group in
+                        Text(groupTitle(for: group.date).uppercased())
+                            .font(.system(size: 10, weight: .semibold))
+                            .tracking(1.1)
+                            .foregroundStyle(Theme.muted)
+                            .padding(.horizontal, 8)
+                            .padding(.top, 8)
+
                         ForEach(group.items) { item in
                             screenshotRow(item.record, isEdit: item.isEdit)
-                                .tag(item.id)
                                 .id(item.id)
                         }
-                    } header: {
-                        Text(groupTitle(for: group.date))
-                            .font(.caption.weight(.semibold))
                     }
                 }
+                .padding(1)
             }
-            // need to change the background colour of the list to match the rest of the app
-            .scrollContentBackground(.hidden)
             .scrollIndicators(.hidden)
-            .listStyle(.sidebar)
             .onChange(of: selectedScreenshot?.id) { _, newID in
                 guard let newID else { return }
                 proxy.scrollTo(newID, anchor: .center)
@@ -267,16 +271,20 @@ struct ScreenshotLibraryView: View {
                 {
                     Text(snippet)
                         .font(.caption2)
-                        .foregroundStyle(Color(red: 0.62, green: 0.57, blue: 1.0))
+                        .foregroundStyle(Theme.focus)
                         .lineLimit(1)
                 }
             }
 
             Spacer(minLength: 0)
         }
-        .padding(.vertical, 3)
+        .padding(6)
         .padding(.leading, isEdit ? 16 : 0)
+        .background(
+            SelectionBackground(
+                isSelected: screenshot.id == selectedScreenshot?.id, radius: 12))
         .contentShape(Rectangle())
+        .onTapGesture { selectedScreenshot = screenshot }
         .onAppear {
             // Reaching the last loaded row grows the list by one page.
             if screenshot.id == pagedItems.last?.id {
@@ -288,54 +296,12 @@ struct ScreenshotLibraryView: View {
     // MARK: - Preview
 
     private var previewPanel: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {
             if let selectedScreenshot {
                 preview(selectedScreenshot)
+                    .overlay(alignment: .bottom) { toolbar(selectedScreenshot).padding(10) }
 
                 screenshotDetails(selectedScreenshot)
-
-                HStack {
-                    Spacer()
-
-                    Button {
-                        copyImage(at: selectedScreenshot.url)
-                    } label: {
-                        Text("⌘C Copy")  // also make this a button
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Button {
-                        ExternalApp.reveal(selectedScreenshot.url)
-                    } label: {
-                        Text("⌘O Finder")  // also make this a button
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Button {
-                        NotificationCenter.default.post(
-                            name: .olloOpenEditor, object: selectedScreenshot.url)
-                    } label: {
-                        Text("⌘E Edit")
-                            // need to add a feature later on such that this opens a bigger window in which user
-                            // can open a window with the actual screenshot in full screen and user can add
-                            // 1. boxes with colours
-                            // 2. arrows to point at things
-                            // 3. text
-                            // 4. crop the screenshot
-                            // to sort of give a quick means to edit the screenshot in place
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Button { copyText() } label: {
-                        Text("⌘T Text").font(.caption).foregroundStyle(.secondary)
-                    }
-                    Button { beginRename() } label: {
-                        Text("⌘N Name").font(.caption).foregroundStyle(.secondary)
-                    }
-                    Button { trashSelected() } label: {
-                        Text("⌘⌫ Trash").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
             } else {
                 ContentUnavailableView(
                     config.previewPlaceholder,
@@ -343,8 +309,46 @@ struct ScreenshotLibraryView: View {
                 )
             }
         }
-        .padding(10)
         .animation(.easeInOut(duration: 0.15), value: selectedScreenshot?.id)
+    }
+
+    /// The actions for the selected screenshot, floating over its picture.
+    private func toolbar(_ screenshot: ScreenshotRecord) -> some View {
+        HStack(spacing: 2) {
+            tool("Copy", "doc.on.doc", "⌘C") { copyImage(at: screenshot.url) }
+            tool("Finder", "folder", "⌘O") { ExternalApp.reveal(screenshot.url) }
+            tool("Edit", "pencil", "⌘E") {
+                NotificationCenter.default.post(name: .olloOpenEditor, object: screenshot.url)
+            }
+            tool("Text", "text.viewfinder", "⌘T") { copyText() }
+            tool("Name", "character.cursor.ibeam", "⌘N") { beginRename() }
+            tool("Trash", "trash", "⌘⌫") { trashSelected() }
+        }
+        .padding(5)
+        .background(Theme.ink.opacity(0.92), in: Capsule())
+        .overlay(Capsule().stroke(Theme.line, lineWidth: 1))
+        .shadow(color: .black.opacity(0.4), radius: 12, y: 6)
+    }
+
+    private func tool(
+        _ title: String, _ symbol: String, _ keys: String, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(spacing: 2) {
+                Image(systemName: symbol)
+                    .font(.system(size: 13, weight: .medium))
+                    .frame(height: 16)
+
+                Text(keys)
+                    .font(.system(size: 9, design: .monospaced))
+                    .foregroundStyle(Theme.muted)
+            }
+            .frame(width: 46, height: 34)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("\(title)  \(keys)")
+        .accessibilityLabel(title)
     }
 
     /// Fits the panel; ⌘+ magnifies, then scroll to look around.
@@ -362,8 +366,8 @@ struct ScreenshotLibraryView: View {
             // Magnify the middle of the picture, not its top left corner.
             .defaultScrollAnchor(.center)
         }
-        .background(.black.opacity(0.15))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .background(.black.opacity(0.28))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
         .overlay(alignment: .topTrailing) {
             Text(zoom > 1 ? "\(Int(zoom))× · ⌘0 fit" : "⌘+ zoom")
                 .font(.caption2)
@@ -387,7 +391,7 @@ struct ScreenshotLibraryView: View {
                     .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
                     .overlay(
                         RoundedRectangle(cornerRadius: 8)
-                            .stroke(Color(red: 0.52, green: 0.47, blue: 0.95), lineWidth: 1))
+                            .stroke(Theme.focus, lineWidth: 1))
                 if let problem {
                     Text(problem).font(.caption).foregroundStyle(.red.opacity(0.9))
                 } else {
@@ -571,14 +575,4 @@ struct ScreenshotLibraryView: View {
         selectedScreenshot = visibleScreenshots[nextIndex]
     }
 
-    private var selectedScreenshotID: Binding<String?> {
-        Binding(
-            get: { selectedScreenshot?.id },
-            set: { newID in
-                selectedScreenshot = screenshots.first {
-                    $0.id == newID
-                }
-            }
-        )
-    }
 }

@@ -35,7 +35,7 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
         window.title = "Edit · \(url.lastPathComponent)"
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
-        window.backgroundColor = NSColor(red: 0.075, green: 0.078, blue: 0.095, alpha: 1)
+        window.backgroundColor = NSColor(red: 0.055, green: 0.031, blue: 0.094, alpha: 1)
         window.appearance = NSAppearance(named: .darkAqua)
         window.isReleasedWhenClosed = false
         window.contentMinSize = NSSize(width: 720, height: 480)

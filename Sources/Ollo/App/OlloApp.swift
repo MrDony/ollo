@@ -26,8 +26,8 @@ struct OlloApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(
-            width: CGFloat(AppConfig.shared.window.minWidth),
-            height: CGFloat(AppConfig.shared.window.minHeight)
+            width: WaveScene.home.windowSize.width,
+            height: WaveScene.home.windowSize.height
         )
     }
 }
@@ -51,6 +51,8 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
     private var globalHotKeyIDs: [ShortcutAction: UInt32] = [:]
     /// The shortcut whose new keys Settings is waiting for.
     private var recordingShortcut: ShortcutAction?
+    /// The window size of the screen on show.
+    private var panelSize = WaveScene.home.windowSize
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Flush the log line by line, so it is live when output goes to a file.
@@ -94,6 +96,15 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
                 }
                 self?.dismissOllo(restoreFocus: false)
                 EditorWindowController.shared.open(url: url)
+            }
+        }
+
+        NotificationCenter.default.addObserver(
+            forName: .olloSceneChanged, object: nil, queue: .main
+        ) { [weak self] note in
+            guard let scene = note.object as? WaveScene else { return }
+            MainActor.assumeIsolated {
+                self?.resizePanel(to: scene.windowSize)
             }
         }
 
@@ -431,12 +442,7 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
     private func createOlloPanel() {
 
         let panel = OlloPanel(
-            contentRect: NSRect(
-                x: 0,
-                y: 0,
-                width: AppConfig.shared.window.minWidth,
-                height: AppConfig.shared.window.minHeight
-            ),
+            contentRect: NSRect(origin: .zero, size: panelSize),
             styleMask: [
                 .titled,
                 .fullSizeContentView,
@@ -463,13 +469,12 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
             .canJoinAllSpaces,
         ]
 
-        panel.contentViewController = NSHostingController(
-            rootView: ContentView()
-        )
+        let host = NSHostingController(rootView: ContentView())
+        // The window's size follows the screen on show, not SwiftUI's idea of it.
+        host.sizingOptions = []
+        panel.contentViewController = host
 
-        panel.setContentSize(
-            NSSize(
-                width: AppConfig.shared.window.minWidth, height: AppConfig.shared.window.minHeight))
+        panel.setContentSize(panelSize)
         panel.orderOut(nil)
 
         olloPanel = panel
@@ -633,6 +638,35 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
             DisplayGeometry.centeredOrigin(for: panel.frame.size, in: screen.frame))
     }
 
+    /// Grows or shrinks around the window's own middle, staying on its screen.
+    private func resizePanel(to size: CGSize) {
+        panelSize = size
+
+        guard let panel = olloPanel else { return }
+
+        let old = panel.frame
+        var frame = NSRect(
+            x: (old.midX - size.width / 2).rounded(), y: (old.midY - size.height / 2).rounded(),
+            width: size.width, height: size.height)
+
+        if let visible = panel.screen?.visibleFrame {
+            frame.origin.x = max(visible.minX, min(frame.minX, visible.maxX - frame.width))
+            frame.origin.y = max(visible.minY, min(frame.minY, visible.maxY - frame.height))
+        }
+
+        guard panel.isVisible else {
+            panel.setFrame(frame, display: false)
+            return
+        }
+
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration =
+                NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.26
+            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            panel.animator().setFrame(frame, display: true)
+        }
+    }
+
     private func showOllo(_ panel: OlloPanel) {
         guard !isShowingOllo else { return }
 
@@ -652,10 +686,9 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
 
         // Restore the designed dimensions and center on every opening.
-        panel.setContentSize(
-            NSSize(
-                width: AppConfig.shared.window.minWidth, height: AppConfig.shared.window.minHeight))
+        panel.setContentSize(panelSize)
         center(panel)
+        WaveState.shared.isRunning = true
 
         panel.makeKeyAndOrderFront(nil)
         panel.orderFrontRegardless()
@@ -686,6 +719,7 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
         unregisterCopyModeHotKey()
 
         olloPanel?.orderOut(nil)
+        WaveState.shared.isRunning = false
 
         if restoreFocus {
             previousApp?.activate()
@@ -825,6 +859,10 @@ extension Notification.Name {
 
     static let olloPickAction =
         Notification.Name("ollo.pickAction")
+
+    /// Object: the `WaveScene` now on show.
+    static let olloSceneChanged =
+        Notification.Name("ollo.sceneChanged")
 
     static let olloRegionSelected =
         Notification.Name("ollo.regionSelected")
