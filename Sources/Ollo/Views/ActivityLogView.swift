@@ -154,10 +154,9 @@ struct ActivityLogView: View {
         switch direction {
         case controls.directionUp: selected = max(selected - 1, 0)
         case controls.directionDown: selected = min(selected + 1, max(visible.count - 1, 0))
-        case controls.directionLeft where index == 0:
+        case controls.directionLeft:
             NotificationCenter.default.post(name: .olloFocusRail, object: nil)
-        case controls.directionLeft: filter = filters[index - 1]
-        case controls.directionRight: filter = filters[min(index + 1, filters.count - 1)]
+        case controls.directionRight: filter = filters[(index + 1) % filters.count]
         default: break
         }
     }

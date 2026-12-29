@@ -204,18 +204,19 @@ def main():
         time.sleep(0.4)
         check("the shortcut toggles it closed again", front() == start_front, front())
 
-        # ---- settings: quality with the arrow keys
+        # ---- settings: Return steps through the choices, Left goes to the side bar
         defaults("write", DOMAIN, "captureQuality", "high")
         u("open", "key", "s", "cmd", "wait", 0.4)
         shot("settings")
-        u("key", "left")
-        check("Left lowers the quality to medium", defaults("read", DOMAIN, "captureQuality") == "medium")
-        u("key", "left")
-        check("Left again gives low", defaults("read", DOMAIN, "captureQuality") == "low")
-        u("key", "left")
-        check("Left stops at low", defaults("read", DOMAIN, "captureQuality") == "low")
-        u("key", "right", "key", "right", "key", "right")
-        check("Right three times ends at high", defaults("read", DOMAIN, "captureQuality") == "high")
+        u("key", "return")
+        check("Return after High goes round to Low", defaults("read", DOMAIN, "captureQuality") == "low")
+        u("key", "return")
+        check("Return again gives Medium", defaults("read", DOMAIN, "captureQuality") == "medium")
+        u("key", "left", "wait", 0.3)
+        shot("settings_side_bar")
+        check("Left changes nothing", defaults("read", DOMAIN, "captureQuality") == "medium")
+        u("key", "right", "wait", 0.3, "key", "return")
+        check("Right goes back into the page", defaults("read", DOMAIN, "captureQuality") == "high")
 
         # ---- settings: change a shortcut and put it back
         # Count from the very top: the first rows are fixed.
@@ -228,8 +229,8 @@ def main():
         u("hotkey", "k")
         check("the new shortcut opens the launcher", front() == "dev.ollo.Ollo", front())
         u("key", "s", "cmd", "wait", 0.4, *["key", "up"] * 30, *["key", "down"] * 4)
-        u("key", "left", "wait", 0.3)
-        check("Left resets the shortcut", defaults("read", DOMAIN, "shortcut.openOllo") == "")
+        u("key", "delete", "cmd", "wait", 0.3)
+        check("Command-Delete resets the shortcut", defaults("read", DOMAIN, "shortcut.openOllo") == "")
         u("key", "return", "key", "escape", "wait", 0.3)
         check("Escape while recording keeps the launcher open", front() == "dev.ollo.Ollo")
 

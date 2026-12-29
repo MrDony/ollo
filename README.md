@@ -142,12 +142,12 @@ on, quit and reopen Ollo.
 
 ## Settings
 
-⌘S opens Settings; everything works from the keyboard (↑↓ move, ←→ change, ↵ act).
-Quality, format (PNG or JPG), show cursor, screenshot folder (↵ chooses, ← resets), shortcuts, launch at login, menu bar icon, AI access, blocked apps and the AI activity log.
+⌘S opens Settings; everything works from the keyboard (↑↓ move, ↵ change or act, ← to the side bar).
+Quality, format (PNG or JPG), show cursor, screenshot folder (↵ chooses, ⌘⌫ resets), shortcuts, launch at login, menu bar icon, AI access, blocked apps and the AI activity log.
 
 ### Shortcuts
 
-⌥Space opens Ollo and ⇧⌘1 captures the screen. To change one, select it in Settings, press ↵ and then the new keys (← goes back to the default). A shortcut needs ⌃ or ⌥, ⌘ with ⇧, ⌘Space, or a function key.
+⌥Space opens Ollo and ⇧⌘1 captures the screen. To change one, select it in Settings, press ↵ and then the new keys (⌘⌫ goes back to the default). A shortcut needs ⌃ or ⌥, ⌘ with ⇧, ⌘Space, or a function key.
 
 Using Raycast, Alfred or Spotlight on ⌥Space? macOS does not report that another app has the same keys, so both may open: pick a different shortcut in one of them.
 
@@ -161,7 +161,7 @@ Ollo's icon in the menu bar shows that it is running, and opens the launcher, th
 
 ### AI activity log
 
-Settings → AI activity log lists what AI programs asked for, newest first: when, which program, what, and how it went. ←→ filters to captures or failures, ↵ shows the selected screenshot in Finder and ⌘O shows the log file.
+Settings → AI activity log lists what AI programs asked for, newest first: when, which program, what, and how it went. → filters to captures or failures, ↵ shows the selected screenshot in Finder and ⌘O shows the log file.
 
 ## Adjusting a region
 

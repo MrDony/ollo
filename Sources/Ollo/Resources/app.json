@@ -25,7 +25,7 @@
         "folderLabel": "Folder",
         "folderDefault": "Ollo's folder",
         "folderChoose": "Choose",
-        "folderReset": "← reset",
+        "folderReset": "⌘⌫ reset",
         "folderPrompt": "Choose",
         "generalHeading": "General",
         "loginLabel": "Launch at login",
@@ -33,7 +33,7 @@
         "shortcutsHeading": "Shortcuts",
         "openShortcutLabel": "Open Ollo",
         "captureShortcutLabel": "Capture screen",
-        "shortcutChange": "↵ change   ← reset",
+        "shortcutChange": "↵ change   ⌘⌫ reset",
         "shortcutRecording": "Press keys  ·  esc cancels",
         "shortcutNeedsModifier": "Add ⌃ or ⌥",
         "shortcutAlreadyUsed": "Already used by Ollo",
@@ -53,7 +53,7 @@
         "blockedRemove": "Remove",
         "auditHeading": "Activity",
         "auditOpen": "AI activity log",
-        "keysHint": "↑↓ move   ←→ change   ↵ select   ⇥ side bar   esc back",
+        "keysHint": "↑↓ move   ↵ change   ← side bar   esc back",
         "openHint": "⌘S"
     },
     "menuBar": {
@@ -77,7 +77,7 @@
         "listWindows": "List windows",
         "listDisplays": "List displays",
         "empty": "Nothing here yet",
-        "keysHint": "↑↓ move   ←→ filter   ↵ show screenshot   esc back"
+        "keysHint": "↑↓ move   → filter   ↵ show screenshot   ← side bar   esc back"
     },
     "agent": {
         "blockedApps": [

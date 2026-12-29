@@ -3,7 +3,7 @@ import AppKit
 import SwiftUI
 
 /// Settings, built to be driven from the keyboard: one list of rows, ↑↓ to move,
-/// ←→ to change the quality, Return for the row's action.
+/// Return to change or act on the row, ← for the side bar.
 struct SettingsView: View {
     /// True while a blocked app's name is being typed. The launcher uses it to make
     /// Escape end the typing before it leaves Settings.
@@ -109,6 +109,13 @@ struct SettingsView: View {
                 let direction = notification.object as? String else { return }
 
             handleNavigation(direction)
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .olloTrashSelectedScreenshot)
+        ) { _ in
+            guard !isEditing, !showingActivity, !railFocused else { return }
+
+            resetFocused()
         }
         .onReceive(
             NotificationCenter.default.publisher(for: .olloConfirmSelection)
@@ -484,11 +491,9 @@ struct SettingsView: View {
         case controls.directionDown:
             moveFocus(1)
 
+        // ← always means the side bar; ↵ is what changes a row.
         case controls.directionLeft:
-            change(-1)
-
-        case controls.directionRight:
-            change(1)
+            NotificationCenter.default.post(name: .olloFocusRail, object: nil)
 
         default:
             break
@@ -507,21 +512,12 @@ struct SettingsView: View {
         shortcutNote = nil
     }
 
-    /// ← and → on the focused row.
-    private func change(_ offset: Int) {
+    /// ⌘⌫ puts the focused row back to how it came.
+    private func resetFocused() {
         switch focus {
-        case .quality: changeQuality(offset)
-        case .format: format = offset < 0 ? .png : .jpeg
-        case .cursor: setToggle(.cursor, offset > 0)
-        case .login: setToggle(.login, offset > 0)
-        case .folder:
-            if offset < 0 { resetFolder() }
-        case .menuBar: setToggle(.menuBar, offset > 0)
-        case .shortcut(let action):
-            if offset < 0 { resetShortcut(action) }
-        // Rows with nothing to change give ← to the side bar.
-        default:
-            if offset < 0 { NotificationCenter.default.post(name: .olloFocusRail, object: nil) }
+        case .folder: resetFolder()
+        case .shortcut(let action): resetShortcut(action)
+        default: break
         }
     }
 
@@ -560,11 +556,11 @@ struct SettingsView: View {
         }
     }
 
-    private func changeQuality(_ offset: Int) {
-        let all = CaptureQuality.allCases
-        guard let index = all.firstIndex(of: quality) else { return }
-
-        quality = all[min(max(index + offset, 0), all.count - 1)]
+    /// The next choice, going round to the first after the last.
+    private static func next<Choice: CaseIterable & Equatable>(after choice: Choice) -> Choice {
+        let all = Array(Choice.allCases)
+        let index = all.firstIndex(of: choice) ?? 0
+        return all[(index + 1) % all.count]
     }
 
     // MARK: - Actions
@@ -573,7 +569,12 @@ struct SettingsView: View {
         let index = rows.firstIndex(of: row) ?? 0
 
         switch row {
-        case .quality, .format:
+        case .quality:
+            quality = Self.next(after: quality)
+            return
+
+        case .format:
+            format = Self.next(after: format)
             return
 
         case .cursor:
