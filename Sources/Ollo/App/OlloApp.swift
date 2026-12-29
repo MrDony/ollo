@@ -483,6 +483,9 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
         )
 
         panel.title = "Ollo"
+        // Clear, so that the backdrop decides how much shows through.
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
         panel.isMovableByWindowBackground = true

@@ -168,7 +168,7 @@ struct OlloDialogView: View {
         }
         .padding(22)
         .frame(width: 340)
-        .background { GradientWave(state: light) }
+        .background { GradientWave(state: light, seeThrough: true, corner: Theme.panelRadius) }
         .foregroundStyle(Theme.text)
         .clipShape(RoundedRectangle(cornerRadius: Theme.panelRadius))
         .overlay {

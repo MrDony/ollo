@@ -43,6 +43,21 @@ final class WaveState: ObservableObject {
 /// Near-black, two violet glows, a faint grid, a soft wave and two sparkles.
 struct GradientWave: View {
     @ObservedObject var state = WaveState.shared
+    /// True where the window is clear: what is behind it shows through, frosted.
+    var seeThrough = false
+    /// The corner of the frost, where the window has none of its own to clip it.
+    var corner: CGFloat = 0
+
+    /// With Reduce Transparency macOS paints a blur solid, so there it is a faint, sharp
+    /// see-through instead.
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    private var frosted: Bool { seeThrough && !reduceTransparency }
+    private var backing: Color {
+        Theme.deep.opacity(!seeThrough ? 1 : frosted ? 0.55 : 0.92)
+    }
+    /// The light is turned down: the night is mostly dark.
+    private static let light = 0.62
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -58,7 +73,9 @@ struct GradientWave: View {
                 draw(in: &canvas, size: size, at: reduceMotion ? .greatestFiniteMagnitude : time)
             }
         }
-        .background(Theme.deep)
+        .background {
+            if frosted { Frost(corner: corner) }
+        }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -69,11 +86,13 @@ struct GradientWave: View {
             ? 0 : min(1, abs(state.ripple.destination - state.ripple.value(at: time)))
         let phase = state.position.value(at: time)
 
-        canvas.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Theme.deep))
+        canvas.fill(Path(CGRect(origin: .zero, size: size)), with: .color(backing))
 
         let swell = 1 + surge * 0.12
+        var lit = canvas
+        lit.opacity = Self.light
         glow(
-            in: canvas, size: size,
+            in: lit, size: size,
             centre: WaveScene.edgePoint(state.large.value(at: time)),
             reach: CGSize(width: 0.62 * swell, height: 0.68 * swell),
             stops: [
@@ -83,7 +102,7 @@ struct GradientWave: View {
                 .init(color: .clear, location: 1),
             ])
         glow(
-            in: canvas, size: size,
+            in: lit, size: size,
             centre: WaveScene.edgePoint(state.small.value(at: time)),
             reach: CGSize(width: 0.34 * swell, height: 0.40 * swell),
             stops: [
@@ -92,7 +111,7 @@ struct GradientWave: View {
                 .init(color: .clear, location: 1),
             ])
 
-        wave(in: canvas, size: size, level: state.level.value(at: time), phase: phase, surge: surge)
+        wave(in: lit, size: size, level: state.level.value(at: time), phase: phase, surge: surge)
         grid(in: canvas, size: size, phase: phase, surge: surge)
 
         sparkle(
@@ -193,5 +212,36 @@ struct GradientWave: View {
             layer.addFilter(.shadow(color: Theme.accent, radius: 5))
             layer.fill(star, with: .color(Color(hex: 0xEBD7FF).opacity(opacity)))
         }
+    }
+}
+
+/// Blurs whatever is behind the window.
+private struct Frost: NSViewRepresentable {
+    let corner: CGFloat
+
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .hudWindow
+        view.blendingMode = .behindWindow
+        view.state = .active
+        view.appearance = NSAppearance(named: .darkAqua)
+        // SwiftUI's clip does not reach a blur of what is behind the window; a mask does.
+        if corner > 0 { view.maskImage = Self.mask(corner) }
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+
+    /// A rounded square that stretches from the middle.
+    private static func mask(_ radius: CGFloat) -> NSImage {
+        let side = radius * 2 + 1
+        let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+            return true
+        }
+        image.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
+        image.resizingMode = .stretch
+        return image
     }
 }

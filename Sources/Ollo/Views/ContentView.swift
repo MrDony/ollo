@@ -51,7 +51,7 @@ struct ContentView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background { GradientWave() }
+        .background { GradientWave(seeThrough: true) }
         .ignoresSafeArea()
         .foregroundStyle(Theme.text)
         .tint(Theme.accent)
