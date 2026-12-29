@@ -10,6 +10,8 @@ private enum Palette {
 private struct ToolChip: ButtonStyle {
     var active = false
     var prominent = false
+    /// No outline or fill until chosen: for buttons that sit together.
+    var quiet = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -17,13 +19,16 @@ private struct ToolChip: ButtonStyle {
             .foregroundStyle(active || prominent ? .white : .white.opacity(0.75))
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
+            .contentShape(Rectangle())
             .background(
-                active || prominent ? Palette.accent : Palette.chip,
+                active || prominent ? Palette.accent : quiet ? Color.clear : Palette.chip,
                 in: RoundedRectangle(cornerRadius: Theme.smallRadius)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: Theme.smallRadius)
-                    .strokeBorder(active || prominent ? Palette.accent : Theme.outline, lineWidth: 1))
+                    .strokeBorder(
+                        active || prominent ? Palette.accent : quiet ? Color.clear : Theme.outline,
+                        lineWidth: 1))
             .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
@@ -48,7 +53,8 @@ struct EditorView: View {
     @State private var editingID: UUID?
     @State private var textValue = ""
     @State private var status = ""
-    @State private var discardArmed = false
+    /// Set once the picture first saved over is safely in the Trash.
+    @State private var originalKept = false
     /// The mark that was already selected when the current press began.
     @State private var clickedAgain: UUID?
     @FocusState private var textFocused: Bool
@@ -94,111 +100,73 @@ struct EditorView: View {
 
     // MARK: - Toolbar
 
-    /// An icon, the key and the name. The name is dropped in a narrow window.
-    private func face(_ icon: String, _ keys: String, _ name: String, compact: Bool) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: icon)
-                .font(.system(size: 12, weight: .medium))
-                .frame(width: 15, height: 14)
-            if !compact { Text(name) }
-            Text(keys).foregroundStyle(.white.opacity(0.45))
+    /// A button that is only an icon; its name and keys are in the tooltip.
+    private func iconButton(
+        _ symbol: String, _ name: String, keys: String, active: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .medium))
+                .frame(width: 18, height: 16)
         }
-        .lineLimit(1)
-        .fixedSize()
-        .accessibilityElement(children: .ignore)
+        .buttonStyle(ToolChip(active: active, quiet: true))
+        .help("\(name)  \(keys)")
         .accessibilityLabel(name)
     }
 
+    /// What you do: leave, pick a tool, step back, and save.
     private var toolbar: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ViewThatFits(in: .horizontal) {
-                mainRow(compact: false)
-                mainRow(compact: true)
+        HStack(spacing: 8) {
+            Button { leave() } label: {
+                Label("Library", systemImage: "chevron.left")
             }
-            ViewThatFits(in: .horizontal) {
-                styleRow(compact: false)
-                styleRow(compact: true)
+            .buttonStyle(ToolChip())
+            .keyboardShortcut("w", modifiers: .command)
+            .help("Back to the library  ⌘W or esc")
+
+            HStack(spacing: 2) {
+                ForEach(EditorTool.allCases, id: \.self) { item in
+                    iconButton(
+                        icon(for: item), label(for: item), keys: key(for: item).uppercased(),
+                        active: tool == item
+                    ) { select(item) }
+                }
             }
+            .padding(3)
+            .background(Palette.chip, in: RoundedRectangle(cornerRadius: 12))
+
+            Spacer(minLength: 8)
+
+            HStack(spacing: 2) {
+                Group {
+                    iconButton("arrow.uturn.backward", "Undo", keys: "⌘Z") { undo() }
+                        .keyboardShortcut("z", modifiers: .command)
+                        .disabled(!history.canUndo)
+                    iconButton("arrow.uturn.forward", "Redo", keys: "⇧⌘Z") { redo() }
+                        .keyboardShortcut("z", modifiers: [.command, .shift])
+                        .disabled(!history.canRedo)
+                    iconButton("rotate.right", "Rotate", keys: "⌘R") { rotate() }
+                        .keyboardShortcut("r", modifiers: .command)
+                    iconButton("doc.on.doc", "Copy picture", keys: "⌘C") { copy() }
+                        .keyboardShortcut("c", modifiers: .command)
+                }
+                // While typing, these keys belong to the words.
+                .disabled(textPoint != nil)
+                iconButton("plus.rectangle.on.rectangle", "Save as a copy", keys: "⇧⌘S") { saveCopy() }
+                    .keyboardShortcut("s", modifiers: [.command, .shift])
+            }
+
+            Button { save() } label: {
+                Label("Save", systemImage: "square.and.arrow.down")
+            }
+            .buttonStyle(ToolChip(prominent: true))
+            .keyboardShortcut("s", modifiers: .command)
+            .help("Save over this screenshot  ⌘S")
         }
         .padding(.horizontal, 14)
         .padding(.top, 34)  // room for the window buttons
         .padding(.bottom, 10)
-    }
-
-    private func mainRow(compact: Bool) -> some View {
-        HStack(spacing: 6) {
-            ForEach(EditorTool.allCases, id: \.self) { item in
-                Button { select(item) } label: {
-                    face(icon(for: item), key(for: item).uppercased(), label(for: item), compact: compact)
-                }
-                .buttonStyle(ToolChip(active: tool == item))
-                .help("\(label(for: item))  \(key(for: item).uppercased())")
-            }
-
-            Spacer(minLength: 8)
-
-            Group {
-                Button { rotate() } label: { face("rotate.right", "⌘R", "Rotate", compact: compact) }
-                    .keyboardShortcut("r", modifiers: .command)
-                    .help("Rotate  ⌘R")
-                Button { undo() } label: { face("arrow.uturn.backward", "⌘Z", "Undo", compact: compact) }
-                    .keyboardShortcut("z", modifiers: .command)
-                    .disabled(!history.canUndo)
-                    .help("Undo  ⌘Z")
-                Button { redo() } label: { face("arrow.uturn.forward", "⇧⌘Z", "Redo", compact: compact) }
-                    .keyboardShortcut("z", modifiers: [.command, .shift])
-                    .disabled(!history.canRedo)
-                    .help("Redo  ⇧⌘Z")
-            }
-            .buttonStyle(ToolChip())
-            // While typing, these keys belong to the words.
-            .disabled(textPoint != nil)
-        }
-    }
-
-    private func styleRow(compact: Bool) -> some View {
-        HStack(spacing: 6) {
-            colorSwatches
-
-            HStack(spacing: 2) {
-                ForEach(MarkSize.allCases, id: \.self) { item in
-                    Button { setSize(item.scale) } label: { Text(item.label).frame(minWidth: 14) }
-                        .buttonStyle(ToolChip(active: abs(size - item.scale) < 0.01))
-                }
-            }
-            .help("Line and text size  [ ]")
-
-            Spacer(minLength: 8)
-
-            Group {
-                if tool == .crop {
-                    Button { clearCrop() } label: {
-                        face("arrow.counterclockwise", "X", "Reset crop", compact: compact)
-                    }
-                    .disabled(document.crop == nil)
-                } else {
-                    Button { duplicate() } label: {
-                        face("plus.square.on.square", "⌘D", "Duplicate", compact: compact)
-                    }
-                    .keyboardShortcut("d", modifiers: .command)
-                    Button { deleteSelected() } label: {
-                        face("trash", "⌫", "Delete", compact: compact)
-                    }
-                }
-            }
-            .buttonStyle(ToolChip())
-            .disabled(tool != .crop && (selected == nil || textPoint != nil))
-
-            Button { copy() } label: { face("doc.on.doc", "⌘C", "Copy", compact: compact) }
-                .buttonStyle(ToolChip())
-                .keyboardShortcut("c", modifiers: .command)
-                .disabled(textPoint != nil)
-            Button { save() } label: {
-                face("square.and.arrow.down", "⌘S", "Save copy", compact: compact)
-            }
-            .buttonStyle(ToolChip(prominent: true))
-            .keyboardShortcut("s", modifiers: .command)
-        }
     }
 
     private func icon(for tool: EditorTool) -> String {
@@ -236,26 +204,48 @@ struct EditorView: View {
         .background(Palette.chip, in: RoundedRectangle(cornerRadius: 8))
     }
 
+    /// How it looks: colour and size, what can be done to the selection, and a hint.
     private var statusBar: some View {
         HStack(spacing: 8) {
-            Circle()
-                .fill(Theme.success)
-                .frame(width: 6, height: 6)
-                .opacity(status.hasPrefix("Saved") || status == "Copied" ? 1 : 0)
+            colorSwatches
+
+            HStack(spacing: 2) {
+                ForEach(MarkSize.allCases, id: \.self) { item in
+                    Button { setSize(item.scale) } label: { Text(item.label).frame(minWidth: 14) }
+                        .buttonStyle(ToolChip(active: abs(size - item.scale) < 0.01, quiet: true))
+                }
+            }
+            .help("Line and text size  [ ]")
+
+            if tool == .crop, document.crop != nil {
+                iconButton("arrow.counterclockwise", "Reset crop", keys: "X") { clearCrop() }
+            } else if selected != nil, textPoint == nil {
+                iconButton("plus.square.on.square", "Duplicate", keys: "⌘D") { duplicate() }
+                    .keyboardShortcut("d", modifiers: .command)
+                iconButton("trash", "Delete", keys: "⌫") { deleteSelected() }
+            }
+
+            Spacer(minLength: 8)
+
+            if status.hasPrefix("Saved") || status == "Copied" {
+                Circle()
+                    .fill(Theme.success)
+                    .frame(width: 6, height: 6)
+            }
             Text(status.isEmpty ? hint : status)
                 .font(.system(size: 11))
                 .foregroundStyle(.white.opacity(0.55))
                 .lineLimit(1)
-            Spacer()
+                .truncationMode(.tail)
+
             Text(dimensions)
                 .font(.system(size: 11, design: .monospaced))
                 .foregroundStyle(.white.opacity(0.4))
+                .fixedSize()
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 5)
-        .background(Theme.ink.opacity(0.82), in: Capsule())
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .padding(.leading, 14)
+        .padding(.trailing, 34)  // clear of the corner sparkle
+        .padding(.vertical, 10)
     }
 
     private var dimensions: String {
@@ -370,7 +360,6 @@ struct EditorView: View {
 
                 let start = clamp(value.startLocation, scale: k)
                 status = ""
-                discardArmed = false
 
                 // A press elsewhere finishes the label being typed, and does no more.
                 if textPoint != nil {
@@ -566,7 +555,6 @@ struct EditorView: View {
         commitText()
         tool = item
         if item == .crop { selectedID = nil }
-        discardArmed = false
         status = ""
         rootFocused = true
     }
@@ -746,31 +734,73 @@ struct EditorView: View {
             dragging = nil
         } else if selectedID != nil {
             selectedID = nil
-        } else if history.isModified && !discardArmed {
-            discardArmed = true
-            status = "Unsaved changes · Esc again to discard, ⌘S to save"
         } else {
-            onClose()
+            leave()
         }
     }
 
-    private func save() {
+    /// Back to the library, asking first if there is something not saved.
+    private func leave() {
         commitText()
-        guard let image = EditorRenderer.render(base: base, document: document) else {
-            status = "Could not render"
-            return
+
+        if history.isModified {
+            let alert = NSAlert()
+            alert.messageText = "Save your changes?"
+            alert.addButton(withTitle: "Save")
+            alert.addButton(withTitle: "Keep editing")
+            alert.addButton(withTitle: "Discard")
+
+            switch alert.runModal() {
+            case .alertFirstButtonReturn:
+                guard save() else { return }
+            case .alertThirdButtonReturn:
+                break
+            default:
+                return
+            }
         }
+
+        onClose()
+    }
+
+    /// Writes the edits onto the screenshot itself.
+    @discardableResult
+    private func save() -> Bool {
+        commitText()
+        guard history.isModified else {
+            status = "Nothing to save"
+            return true
+        }
+        guard let image = EditorRenderer.render(base: base, document: document),
+            EditorExport.overwrite(image, at: sourceURL, keepingOriginal: !originalKept)
+        else {
+            status = "Could not save"
+            return false
+        }
+        originalKept = true
+        saved(to: sourceURL, note: "Saved · the original is in the Trash")
+        return true
+    }
+
+    /// Leaves the screenshot as it was and writes the edits beside it.
+    private func saveCopy() {
+        commitText()
         let url = EditorExport.editedURL(for: sourceURL)
-        guard EditorRenderer.writePNG(image, to: url) else {
+        guard let image = EditorRenderer.render(base: base, document: document),
+            EditorRenderer.writePNG(image, to: url)
+        else {
             status = "Could not save"
             return
         }
+        saved(to: url, note: "Saved \(url.lastPathComponent)")
+    }
+
+    private func saved(to url: URL, note: String) {
         history.markSaved()
         NotificationCenter.default.post(name: .olloScreenshotSaved, object: url)
-        discardArmed = false
-        status = "Saved \(url.lastPathComponent)"
+        status = note
         GeneralUtils.generateToast(
-            title: "Saved edited copy", message: url.lastPathComponent, thumbnailUrl: url, type: "success")
+            title: "Saved", message: url.lastPathComponent, thumbnailUrl: url, type: "success")
     }
 
     private func copy() {

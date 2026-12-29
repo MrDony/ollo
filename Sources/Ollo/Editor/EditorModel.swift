@@ -179,6 +179,37 @@ struct EditorHistory: Sendable {
 }
 
 enum EditorExport {
+    /// Writes the edited picture over `url`, in the file's own format. With `keepingOriginal`
+    /// the picture being replaced goes to the Trash first, so it can be got back.
+    static func overwrite(
+        _ image: CGImage, at url: URL, keepingOriginal: Bool,
+        trash: (URL) throws -> Void = { try ScreenshotFileOps.trash($0) }
+    ) -> Bool {
+        let files = FileManager.default
+        let format: ImageFormat = url.pathExtension.lowercased() == "png" ? .png : .jpeg
+        let work = files.temporaryDirectory.appendingPathComponent("ollo-save-\(UUID().uuidString)")
+        defer { try? files.removeItem(at: work) }
+
+        do {
+            try files.createDirectory(at: work, withIntermediateDirectories: true)
+            let edited = work.appendingPathComponent("edited.\(url.pathExtension)")
+            guard format.write(image, to: edited) else { return false }
+
+            if keepingOriginal {
+                // Under its own name, so it is recognisable in the Trash.
+                let original = work.appendingPathComponent(url.lastPathComponent)
+                try files.copyItem(at: url, to: original)
+                try trash(original)
+            }
+
+            _ = try files.replaceItemAt(url, withItemAt: edited)
+            return true
+        } catch {
+            print("Ollo (EditorModel.swift): could not save over \(url.path): \(error)")
+            return false
+        }
+    }
+
     /// "name edited.png", then "name edited 2.png" and so on. Never the original.
     static func editedURL(for original: URL, fileManager: FileManager = .default) -> URL {
         let directory = original.deletingLastPathComponent()

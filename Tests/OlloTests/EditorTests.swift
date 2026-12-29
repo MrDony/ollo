@@ -165,6 +165,32 @@ struct EditorTests {
         #expect(try Data(contentsOf: original) == Data([1]))
     }
 
+    @Test func savingInPlaceReplacesThePictureAndKeepsTheOldOne() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ollo-over-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let shot = dir.appendingPathComponent("shot.jpg")
+        #expect(ImageFormat.jpeg.write(marked(), to: shot))
+        let before = try Data(contentsOf: shot)
+
+        var document = EditorDocument()
+        document.crop = CGRect(x: 0, y: 0, width: 40, height: 30)
+        let edited = try #require(EditorRenderer.render(base: marked(), document: document))
+
+        var kept: (name: String, data: Data)?
+        #expect(
+            EditorExport.overwrite(edited, at: shot, keepingOriginal: true) {
+                kept = ($0.lastPathComponent, try Data(contentsOf: $0))
+            })
+
+        #expect(kept?.name == "shot.jpg" && kept?.data == before)
+        let size = try #require(TestImages.pixelSize(of: shot))
+        #expect(size.width == 40 && size.height == 30)
+        // Still a JPEG, and nothing else left in the folder.
+        #expect(try Data(contentsOf: shot).starts(with: [0xFF, 0xD8]))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path) == ["shot.jpg"])
+    }
+
     @Test func savedPNGHasTheEditedSize() throws {
         var doc = EditorDocument()
         doc.crop = CGRect(x: 0, y: 0, width: 40, height: 30)

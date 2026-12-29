@@ -120,6 +120,17 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
         }
 
         NotificationCenter.default.addObserver(
+            forName: .olloReturnToLibrary, object: nil, queue: nil
+        ) { [weak self] note in
+            let previous = note.object as? NSRunningApplication
+            MainActor.assumeIsolated {
+                self?.showLauncher(then: .olloOpenScreenshotsLibrary)
+                // Dismissing the library goes back to the app that was in use before.
+                if let previous { self?.previousApp = previous }
+            }
+        }
+
+        NotificationCenter.default.addObserver(
             forName: .olloSceneChanged, object: nil, queue: .main
         ) { [weak self] note in
             guard let scene = note.object as? WaveScene else { return }
@@ -841,6 +852,8 @@ extension Notification.Name {
 
     static let olloZoomPreview =
         Notification.Name("ollo.zoomPreview")
+
+    static let olloReturnToLibrary = Notification.Name("ollo.returnToLibrary")
 
     static let olloOpenEditor =
         Notification.Name("ollo.openEditor")

@@ -10,6 +10,8 @@ struct ThumbnailView: View {
     var contentMode: ContentMode = .fill
 
     @State private var image: CGImage?
+    /// Goes up when this file is written again, so the picture is read again.
+    @State private var revision = 0
 
     var body: some View {
         Group {
@@ -24,8 +26,14 @@ struct ThumbnailView: View {
         }
         // The previous image stays until the new one arrives, which avoids
         // flicker when arrow-keying through the list.
-        .task(id: url) {
+        .task(id: "\(url.path)#\(revision)") {
             image = await ThumbnailService.thumbnail(for: url, maxPixel: maxPixel)
+        }
+        // The editor can save over a picture that is already on screen.
+        .onReceive(NotificationCenter.default.publisher(for: .olloScreenshotSaved)) { note in
+            if (note.object as? URL)?.standardizedFileURL == url.standardizedFileURL {
+                revision += 1
+            }
         }
     }
 }

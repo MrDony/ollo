@@ -59,6 +59,9 @@ enum ThumbnailService {
 
     /// Changes when the file is replaced, so stale thumbnails are never reused.
     private static func stamp(for url: URL) -> String {
+        // A URL remembers what it was told about its file; ask afresh.
+        var url = url
+        url.removeAllCachedResourceValues()
         let values = try? url.resourceValues(forKeys: [
             .contentModificationDateKey, .fileSizeKey,
         ])

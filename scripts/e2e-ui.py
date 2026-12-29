@@ -377,8 +377,8 @@ def main():
         created += [sample, edited, renamed]
 
         u("open", "key", "r", "cmd", "wait", 1.5, "key", "e", "cmd", "wait", 1.5)
-        u("drag", 500, 320, 700, 450, "wait", 0.3, "key", "s", "cmd", "wait", 1.5)
-        check("Command-S in the editor saves a copy", os.path.exists(edited))
+        u("drag", 500, 320, 700, 450, "wait", 0.3, "key", "s", "cmd", "shift", "wait", 1.5)
+        check("Shift-Command-S in the editor saves a copy", os.path.exists(edited))
         check("the original is left alone", os.path.exists(sample) and pixels(sample) == (800, 500))
         u("key", "escape", "wait", 0.8)
 

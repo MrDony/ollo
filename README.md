@@ -183,13 +183,14 @@ In the library, press ⌘E on a screenshot. It opens in its own window:
 | ⌘R | Rotate 90° |
 | ⌘Z / ⇧⌘Z | Undo / redo |
 | X | Reset the crop |
-| ⌘S | Save a copy next to the original (`name edited.png`) |
+| ⌘S | Save onto the screenshot (the first time, the original goes to the Trash) |
+| ⇧⌘S | Save a copy next to the original (`name edited.png`) |
 | ⌘C | Copy the edited image |
-| Esc | Deselect, then close (asks once if there are unsaved changes) |
+| ⌘W / Esc | Back to the library (Esc deselects first; asks if there are unsaved changes) |
 
 Click a mark to select it. Drag it to move it, or drag its handles to resize it: eight on a box, both ends of an arrow, one on a label. Click a selected label again to change its words. The crop can be moved and resized after it is drawn.
 
-The original file is never changed.
+
 
 ## Library
 

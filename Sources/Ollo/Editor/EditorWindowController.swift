@@ -38,18 +38,30 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
         window.backgroundColor = NSColor(red: 0.031, green: 0.016, blue: 0.051, alpha: 1)
         window.appearance = NSAppearance(named: .darkAqua)
         window.isReleasedWhenClosed = false
-        window.contentMinSize = NSSize(width: 780, height: 480)
+        window.contentMinSize = NSSize(width: 760, height: 480)
         window.delegate = self
         window.contentView = NSHostingView(
             rootView: EditorView(
                 sourceURL: url, base: image,
-                onClose: { [weak window] in window?.close() },
+                onClose: { [weak self, weak window] in
+                    if let window { self?.closeToLibrary(window) }
+                },
                 onModified: { [weak window] modified in window?.isDocumentEdited = modified }))
         window.center()
         windows[key] = window
 
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
+    }
+
+    /// Leaving from inside the editor goes back to where it was opened from.
+    private func closeToLibrary(_ window: NSWindow) {
+        let previous = returnTo
+        // Nil so that closing does not hand focus away just as the library opens.
+        returnTo = nil
+        window.close()
+        NotificationCenter.default.post(name: .olloReturnToLibrary, object: previous)
+        returnTo = previous
     }
 
     /// The red button (Esc has its own two-press guard in the editor).
