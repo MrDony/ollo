@@ -42,7 +42,7 @@ final class WaveState: ObservableObject {
 
 /// Near-black, two violet glows, a faint grid, a soft wave and two sparkles.
 struct GradientWave: View {
-    @ObservedObject private var state = WaveState.shared
+    @ObservedObject var state = WaveState.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {

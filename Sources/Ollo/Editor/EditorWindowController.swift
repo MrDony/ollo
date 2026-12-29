@@ -67,12 +67,19 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
     /// The red button (Esc has its own two-press guard in the editor).
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         guard sender.isDocumentEdited else { return true }
-        let alert = NSAlert()
-        alert.messageText = "Discard unsaved changes?"
-        alert.informativeText = "The original screenshot is not affected."
-        alert.addButton(withTitle: "Keep editing")
-        alert.addButton(withTitle: "Discard")
-        return alert.runModal() == .alertSecondButtonReturn
+        let dialog = OlloDialog(
+            title: "Discard unsaved changes?",
+            message: "The original screenshot is not affected.",
+            actions: [
+                .init(label: "Keep editing", symbol: "pencil"),
+                .init(label: "Discard", symbol: "trash", isDestructive: true),
+            ],
+            cancelIndex: 0)
+        dialog.ask(over: sender) { [weak sender] index in
+            // close() does not ask again.
+            if index == 1 { sender?.close() }
+        }
+        return false
     }
 
     func windowWillClose(_ notification: Notification) {

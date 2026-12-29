@@ -74,7 +74,7 @@ struct ScreenTitle: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            headline
+            Self.headline(title)
                 .font(.system(size: 23, weight: .bold))
                 .tracking(-0.4)
                 .lineLimit(1)
@@ -91,7 +91,7 @@ struct ScreenTitle: View {
         }
     }
 
-    private var headline: Text {
+    static func headline(_ title: String) -> Text {
         guard let space = title.lastIndex(of: " ") else { return Text(title) }
         let last = Text(title[title.index(after: space)...]).foregroundStyle(Theme.highlight)
         return Text("\(Text(title[...space]))\(last)")

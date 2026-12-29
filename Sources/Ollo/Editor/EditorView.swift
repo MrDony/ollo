@@ -743,16 +743,17 @@ struct EditorView: View {
     private func leave() {
         commitText()
 
-        if history.isModified {
-            switch askHowToSave("Save your changes?", orElse: ["Discard", "Keep editing"]) {
+        guard history.isModified else { return onClose() }
+
+        askHowToSave("Save your changes?", orElse: ["Discard", "Keep editing"]) { choice in
+            switch choice {
             case .copy: guard saveCopy() else { return }
             case .overwrite: guard overwrite() else { return }
             case .other(0): break
             case .other: return
             }
+            onClose()
         }
-
-        onClose()
     }
 
     private enum SaveChoice {
@@ -763,29 +764,35 @@ struct EditorView: View {
 
     /// The warning before anything is written. A copy is first, so that ↵ never
     /// overwrites; esc presses the last button.
-    private func askHowToSave(_ title: String, orElse others: [String]) -> SaveChoice {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = title
-        alert.informativeText =
-            originalKept
-            ? "Overwriting changes this screenshot. The untouched original is already in the Trash."
-            : "Overwriting changes the original screenshot. The old version goes to the Trash."
-        alert.addButton(withTitle: "Save a copy")
-        alert.addButton(withTitle: "Overwrite original").hasDestructiveAction = true
-        for other in others {
-            alert.addButton(withTitle: other)
+    private func askHowToSave(
+        _ title: String, orElse others: [String], then act: @escaping (SaveChoice) -> Void
+    ) {
+        guard let window = NSApp.keyWindow else { return }
+        let extras = others.map {
+            OlloDialog.Action(
+                label: $0, symbol: $0 == "Discard" ? "trash" : "xmark",
+                isDestructive: $0 == "Discard")
         }
-        alert.buttons.last?.keyEquivalent = "\u{1b}"
+        let dialog = OlloDialog(
+            title: title,
+            message: originalKept
+                ? "Overwriting changes this screenshot. The untouched original is already in the Trash."
+                : "Overwriting changes the original screenshot. The old version goes to the Trash.",
+            actions: [
+                .init(label: "Save a copy", symbol: "plus.square.on.square"),
+                .init(
+                    label: "Overwrite original", symbol: "square.and.arrow.down",
+                    isDestructive: true),
+            ] + extras,
+            cancelIndex: 1 + others.count)
 
-        let pressed =
-            alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
-        rootFocused = true
-
-        return switch pressed {
-        case 0: .copy
-        case 1: .overwrite
-        default: .other(pressed - 2)
+        dialog.ask(over: window) { pressed in
+            rootFocused = true
+            switch pressed {
+            case 0: act(.copy)
+            case 1: act(.overwrite)
+            default: act(.other(pressed - 2))
+            }
         }
     }
 
@@ -797,10 +804,12 @@ struct EditorView: View {
             return
         }
 
-        switch askHowToSave("Save over the original?", orElse: ["Cancel"]) {
-        case .copy: saveCopy()
-        case .overwrite: overwrite()
-        case .other: break
+        askHowToSave("Save over the original?", orElse: ["Cancel"]) { choice in
+            switch choice {
+            case .copy: saveCopy()
+            case .overwrite: overwrite()
+            case .other: break
+            }
         }
     }
 
