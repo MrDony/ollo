@@ -238,6 +238,12 @@ struct SettingsView: View {
         let isFocused = focus == row
 
         return HStack(spacing: 10) {
+            Image(systemName: icon(for: row))
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(isFocused ? Theme.focus : Theme.muted)
+                .frame(width: 20)
+                .accessibilityHidden(true)
+
             content()
         }
         .padding(.horizontal, 14)
@@ -250,6 +256,23 @@ struct SettingsView: View {
             stopRecording()
             focus = row
             activate(row)
+        }
+    }
+
+    private func icon(for row: Row) -> String {
+        switch row {
+        case .quality: "sparkles"
+        case .format: "photo"
+        case .cursor: "cursorarrow"
+        case .folder: "folder"
+        case .shortcut(.openOllo): "command"
+        case .shortcut: "camera.viewfinder"
+        case .login: "power"
+        case .menuBar: "menubar.rectangle"
+        case .program: "checkmark.shield"
+        case .blocked: "hand.raised"
+        case .addBlocked: "plus"
+        case .activityLog: "list.bullet.rectangle"
         }
     }
 
@@ -434,10 +457,6 @@ struct SettingsView: View {
                     .font(.system(size: 13))
                     .focused($fieldFocused)
             } else {
-                Image(systemName: "plus")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Theme.muted)
-
                 Text(config.blockedAddLabel)
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(Theme.secondary)

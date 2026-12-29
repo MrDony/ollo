@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 enum EditorTool: String, CaseIterable, Sendable {
-    case rectangle, arrow, text, crop
+    case rectangle, ellipse, line, arrow, text, crop
 }
 
 enum EditorColor: String, CaseIterable, Sendable {
@@ -27,6 +27,8 @@ enum EditorColor: String, CaseIterable, Sendable {
 struct Annotation: Identifiable, Equatable, Sendable {
     enum Kind: Equatable, Sendable {
         case rectangle
+        case ellipse
+        case line
         case arrow
         case text(String)
     }
@@ -61,7 +63,17 @@ extension Annotation {
             return rect.insetBy(dx: -reach, dy: -reach).contains(point)
                 && (inner.isNull || !inner.contains(point))
 
-        case .arrow:
+        case .ellipse:
+            let rect = bounds(unit: unit)
+            guard rect.width > 0, rect.height > 0 else { return false }
+            // How far the point is from the curve, measured from the middle outwards.
+            let dx = point.x - rect.midX, dy = point.y - rect.midY
+            let from = hypot(dx, dy)
+            guard from > 0 else { return min(rect.width, rect.height) / 2 <= reach }
+            let edge = from / hypot(dx / (rect.width / 2), dy / (rect.height / 2))
+            return abs(from - edge) <= reach
+
+        case .line, .arrow:
             let dx = end.x - start.x, dy = end.y - start.y
             let lengthSquared = dx * dx + dy * dy
             let t = lengthSquared == 0

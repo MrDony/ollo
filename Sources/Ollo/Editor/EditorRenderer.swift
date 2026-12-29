@@ -105,6 +105,14 @@ enum EditorRenderer {
         case .rectangle:
             context.stroke(normalized(a.start, a.end))
 
+        case .ellipse:
+            context.strokeEllipse(in: normalized(a.start, a.end))
+
+        case .line:
+            context.move(to: a.start)
+            context.addLine(to: a.end)
+            context.strokePath()
+
         case .arrow:
             context.move(to: a.start)
             context.addLine(to: a.end)

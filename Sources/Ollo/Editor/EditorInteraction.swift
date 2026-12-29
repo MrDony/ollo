@@ -30,6 +30,19 @@ enum MarkSize: CaseIterable, Sendable {
     }
 }
 
+extension EditorTool {
+    /// The mark a drag with this tool draws, if it draws one.
+    var shape: Annotation.Kind? {
+        switch self {
+        case .rectangle: .rectangle
+        case .ellipse: .ellipse
+        case .line: .line
+        case .arrow: .arrow
+        case .text, .crop: nil
+        }
+    }
+}
+
 /// What a press takes hold of.
 enum EditorTarget: Equatable {
     case draw
@@ -52,7 +65,7 @@ extension Annotation {
     /// The rectangle the mark occupies. `unit` is `EditorRenderer.unit` of the picture.
     func bounds(unit: CGFloat) -> CGRect {
         switch kind {
-        case .rectangle, .arrow:
+        case .rectangle, .ellipse, .line, .arrow:
             return EditorRenderer.normalized(start, end)
         case .text(let string):
             let font = NSFont.systemFont(
@@ -64,12 +77,12 @@ extension Annotation {
     /// Where the handles of a selected mark sit.
     func grips(unit: CGFloat) -> [(grip: EditorTarget.Grip, at: CGPoint)] {
         switch kind {
-        case .arrow:
+        case .line, .arrow:
             return [(.tail, start), (.head, end)]
         case .text:
             let box = bounds(unit: unit)
             return [(.textSize, CGPoint(x: box.maxX, y: box.maxY))]
-        case .rectangle:
+        case .rectangle, .ellipse:
             return EditorInteraction.handles(of: bounds(unit: unit)).map { (.box($0.edges), $0.at) }
         }
     }
@@ -136,10 +149,8 @@ enum EditorInteraction {
 
         switch target {
         case .draw:
-            guard dragged, tool == .rectangle || tool == .arrow else { return nil }
-            var mark = Annotation(
-                kind: tool == .rectangle ? .rectangle : .arrow, start: start, end: end,
-                color: color)
+            guard dragged, let kind = tool.shape else { return nil }
+            var mark = Annotation(kind: kind, start: start, end: end, color: color)
             mark.size = size
             document.annotations.append(mark)
             return mark.id
@@ -185,6 +196,26 @@ enum EditorInteraction {
         }
 
         return nil
+    }
+
+    /// With ⇧ held, a box is square, an oval is a circle, and a line or arrow runs at a
+    /// multiple of 45°.
+    static func constrained(_ end: CGPoint, from start: CGPoint, tool: EditorTool) -> CGPoint {
+        let dx = end.x - start.x, dy = end.y - start.y
+
+        switch tool.shape {
+        case .rectangle, .ellipse:
+            let side = max(abs(dx), abs(dy))
+            return CGPoint(
+                x: start.x + (dx < 0 ? -side : side), y: start.y + (dy < 0 ? -side : side))
+        case .line, .arrow:
+            let eighth = CGFloat.pi / 4
+            let angle = (atan2(dy, dx) / eighth).rounded() * eighth
+            let length = hypot(dx, dy)
+            return CGPoint(x: start.x + length * cos(angle), y: start.y + length * sin(angle))
+        default:
+            return end
+        }
     }
 
     static func change(

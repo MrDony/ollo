@@ -94,76 +94,122 @@ struct EditorView: View {
 
     // MARK: - Toolbar
 
-    private func shortcut(_ keys: String, _ name: String) -> some View {
+    /// An icon, the key and the name. The name is dropped in a narrow window.
+    private func face(_ icon: String, _ keys: String, _ name: String, compact: Bool) -> some View {
         HStack(spacing: 5) {
+            Image(systemName: icon)
+                .font(.system(size: 12, weight: .medium))
+                .frame(width: 15, height: 14)
+            if !compact { Text(name) }
             Text(keys).foregroundStyle(.white.opacity(0.45))
-            Text(name)
         }
+        .lineLimit(1)
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name)
     }
 
     private var toolbar: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                ForEach(EditorTool.allCases, id: \.self) { item in
-                    Button { select(item) } label: {
-                        shortcut(key(for: item).uppercased(), label(for: item))
-                    }
-                    .buttonStyle(ToolChip(active: tool == item))
-                }
-
-                Spacer()
-
-                Group {
-                    Button { rotate() } label: { shortcut("⌘R", "Rotate") }
-                        .keyboardShortcut("r", modifiers: .command)
-                    Button { undo() } label: { shortcut("⌘Z", "Undo") }
-                        .keyboardShortcut("z", modifiers: .command)
-                        .disabled(!history.canUndo)
-                    Button { redo() } label: { shortcut("⇧⌘Z", "Redo") }
-                        .keyboardShortcut("z", modifiers: [.command, .shift])
-                        .disabled(!history.canRedo)
-                    Button { copy() } label: { shortcut("⌘C", "Copy") }
-                        .keyboardShortcut("c", modifiers: .command)
-                }
-                .buttonStyle(ToolChip())
-                // While typing, these keys belong to the words.
-                .disabled(textPoint != nil)
-
-                Button { save() } label: { shortcut("⌘S", "Save copy") }
-                    .buttonStyle(ToolChip(prominent: true))
-                    .keyboardShortcut("s", modifiers: .command)
+            ViewThatFits(in: .horizontal) {
+                mainRow(compact: false)
+                mainRow(compact: true)
             }
-
-            HStack(spacing: 6) {
-                colorSwatches
-
-                HStack(spacing: 2) {
-                    ForEach(MarkSize.allCases, id: \.self) { item in
-                        Button { setSize(item.scale) } label: { Text(item.label).frame(minWidth: 14) }
-                            .buttonStyle(ToolChip(active: abs(size - item.scale) < 0.01))
-                    }
-                }
-                .help("Line and text size  [ ]")
-
-                Spacer()
-
-                Group {
-                    if tool == .crop {
-                        Button { clearCrop() } label: { shortcut("X", "Reset crop") }
-                            .disabled(document.crop == nil)
-                    } else {
-                        Button { duplicate() } label: { shortcut("⌘D", "Duplicate") }
-                            .keyboardShortcut("d", modifiers: .command)
-                        Button { deleteSelected() } label: { shortcut("⌫", "Delete") }
-                    }
-                }
-                .buttonStyle(ToolChip())
-                .disabled(tool != .crop && (selected == nil || textPoint != nil))
+            ViewThatFits(in: .horizontal) {
+                styleRow(compact: false)
+                styleRow(compact: true)
             }
         }
         .padding(.horizontal, 14)
         .padding(.top, 34)  // room for the window buttons
         .padding(.bottom, 10)
+    }
+
+    private func mainRow(compact: Bool) -> some View {
+        HStack(spacing: 6) {
+            ForEach(EditorTool.allCases, id: \.self) { item in
+                Button { select(item) } label: {
+                    face(icon(for: item), key(for: item).uppercased(), label(for: item), compact: compact)
+                }
+                .buttonStyle(ToolChip(active: tool == item))
+                .help("\(label(for: item))  \(key(for: item).uppercased())")
+            }
+
+            Spacer(minLength: 8)
+
+            Group {
+                Button { rotate() } label: { face("rotate.right", "⌘R", "Rotate", compact: compact) }
+                    .keyboardShortcut("r", modifiers: .command)
+                    .help("Rotate  ⌘R")
+                Button { undo() } label: { face("arrow.uturn.backward", "⌘Z", "Undo", compact: compact) }
+                    .keyboardShortcut("z", modifiers: .command)
+                    .disabled(!history.canUndo)
+                    .help("Undo  ⌘Z")
+                Button { redo() } label: { face("arrow.uturn.forward", "⇧⌘Z", "Redo", compact: compact) }
+                    .keyboardShortcut("z", modifiers: [.command, .shift])
+                    .disabled(!history.canRedo)
+                    .help("Redo  ⇧⌘Z")
+            }
+            .buttonStyle(ToolChip())
+            // While typing, these keys belong to the words.
+            .disabled(textPoint != nil)
+        }
+    }
+
+    private func styleRow(compact: Bool) -> some View {
+        HStack(spacing: 6) {
+            colorSwatches
+
+            HStack(spacing: 2) {
+                ForEach(MarkSize.allCases, id: \.self) { item in
+                    Button { setSize(item.scale) } label: { Text(item.label).frame(minWidth: 14) }
+                        .buttonStyle(ToolChip(active: abs(size - item.scale) < 0.01))
+                }
+            }
+            .help("Line and text size  [ ]")
+
+            Spacer(minLength: 8)
+
+            Group {
+                if tool == .crop {
+                    Button { clearCrop() } label: {
+                        face("arrow.counterclockwise", "X", "Reset crop", compact: compact)
+                    }
+                    .disabled(document.crop == nil)
+                } else {
+                    Button { duplicate() } label: {
+                        face("plus.square.on.square", "⌘D", "Duplicate", compact: compact)
+                    }
+                    .keyboardShortcut("d", modifiers: .command)
+                    Button { deleteSelected() } label: {
+                        face("trash", "⌫", "Delete", compact: compact)
+                    }
+                }
+            }
+            .buttonStyle(ToolChip())
+            .disabled(tool != .crop && (selected == nil || textPoint != nil))
+
+            Button { copy() } label: { face("doc.on.doc", "⌘C", "Copy", compact: compact) }
+                .buttonStyle(ToolChip())
+                .keyboardShortcut("c", modifiers: .command)
+                .disabled(textPoint != nil)
+            Button { save() } label: {
+                face("square.and.arrow.down", "⌘S", "Save copy", compact: compact)
+            }
+            .buttonStyle(ToolChip(prominent: true))
+            .keyboardShortcut("s", modifiers: .command)
+        }
+    }
+
+    private func icon(for tool: EditorTool) -> String {
+        switch tool {
+        case .rectangle: "rectangle"
+        case .ellipse: "circle"
+        case .line: "line.diagonal"
+        case .arrow: "arrow.up.right"
+        case .text: "textformat"
+        case .crop: "crop"
+        }
     }
 
     private var colorSwatches: some View {
@@ -225,13 +271,15 @@ struct EditorView: View {
                 ? "Drag the area to keep" : "Drag inside to move, handles to resize · X resets"
         }
         switch selected?.kind {
-        case .rectangle, .arrow:
+        case .rectangle, .ellipse, .line, .arrow:
             return "Drag to move, handles to resize · arrows nudge · ⌫ deletes"
         case .text:
             return "Click again or ↵ to edit · drag the handle to resize · ⌫ deletes"
         case nil:
             return switch tool {
-            case .rectangle: "Drag to draw a box · click a mark to select it"
+            case .rectangle: "Drag to draw a box · ⇧ makes it square"
+            case .ellipse: "Drag to draw an oval · ⇧ makes it a circle"
+            case .line: "Drag to draw a line · ⇧ keeps it straight"
             case .arrow: "Drag to draw an arrow · click a mark to select it"
             default: "Click to type · click a mark to select it"
             }
@@ -315,8 +363,8 @@ struct EditorView: View {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
                 let end = clamp(value.location, scale: k)
-                if dragging != nil {
-                    dragging?.end = end
+                if let press = dragging {
+                    dragging?.end = constrain(end, in: press)
                     return
                 }
 
@@ -339,7 +387,7 @@ struct EditorView: View {
             .onEnded { value in
                 guard let press = dragging else { return }
                 dragging = nil
-                let end = clamp(value.location, scale: k)
+                let end = constrain(clamp(value.location, scale: k), in: press)
                 let minimum = 4 / k
                 let clicked = hypot(end.x - press.start.x, end.y - press.start.y) <= minimum
 
@@ -368,6 +416,14 @@ struct EditorView: View {
                 // A label resized by its handle keeps that size in the toolbar.
                 if let selected { size = selected.size }
             }
+    }
+
+    /// ⇧ squares up what is being drawn.
+    private func constrain(
+        _ end: CGPoint, in press: (target: EditorTarget, start: CGPoint, end: CGPoint)
+    ) -> CGPoint {
+        guard press.target == .draw, NSEvent.modifierFlags.contains(.shift) else { return end }
+        return EditorInteraction.constrained(end, from: press.start, tool: tool)
     }
 
     /// Selecting a mark shows its colour and size in the toolbar.
@@ -418,6 +474,14 @@ struct EditorView: View {
             switch mark.kind {
             case .rectangle:
                 context.stroke(Path(EditorRenderer.normalized(a, b)), with: .color(shade), style: style)
+            case .ellipse:
+                context.stroke(
+                    Path(ellipseIn: EditorRenderer.normalized(a, b)), with: .color(shade), style: style)
+            case .line:
+                var line = Path()
+                line.move(to: a)
+                line.addLine(to: b)
+                context.stroke(line, with: .color(shade), style: style)
             case .arrow:
                 var line = Path()
                 line.move(to: a)
@@ -479,6 +543,8 @@ struct EditorView: View {
     private func label(for tool: EditorTool) -> String {
         switch tool {
         case .rectangle: return "Box"
+        case .ellipse: return "Circle"
+        case .line: return "Line"
         case .arrow: return "Arrow"
         case .text: return "Text"
         case .crop: return "Crop"
@@ -488,6 +554,8 @@ struct EditorView: View {
     private func key(for tool: EditorTool) -> String {
         switch tool {
         case .rectangle: return "r"
+        case .ellipse: return "o"
+        case .line: return "l"
         case .arrow: return "a"
         case .text: return "t"
         case .crop: return "c"

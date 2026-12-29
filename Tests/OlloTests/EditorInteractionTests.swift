@@ -99,6 +99,45 @@ struct EditorInteractionTests {
         #expect(MarkSize.stepped(from: 1, by: -5) == .small)
     }
 
+    @Test func circlesAndLinesAreDrawnGrabbedAndResized() {
+        var document = EditorDocument()
+        let oval = drag(&document, CGPoint(x: 100, y: 100), CGPoint(x: 300, y: 200), tool: .ellipse)
+            .selected!
+        #expect(document.annotations[0].kind == .ellipse)
+        // On the curve counts; the empty middle and the empty corner do not.
+        #expect(document.annotations[0].hit(CGPoint(x: 200, y: 100), tolerance: 6, unit: 1))
+        #expect(!document.annotations[0].hit(CGPoint(x: 200, y: 150), tolerance: 6, unit: 1))
+        #expect(!document.annotations[0].hit(CGPoint(x: 104, y: 104), tolerance: 6, unit: 1))
+        drag(&document, CGPoint(x: 300, y: 200), CGPoint(x: 340, y: 240), tool: .ellipse, selected: oval)
+        #expect(document.annotations[0].bounds(unit: 1) == CGRect(x: 100, y: 100, width: 240, height: 140))
+
+        let line = drag(&document, CGPoint(x: 400, y: 400), CGPoint(x: 600, y: 400), tool: .line).selected!
+        #expect(document.annotations[1].kind == .line)
+        drag(&document, CGPoint(x: 600, y: 400), CGPoint(x: 600, y: 500), tool: .line, selected: line)
+        #expect(document.annotations[1].end == CGPoint(x: 600, y: 500))
+    }
+
+    @Test func shiftMakesCirclesAndStraightLines() {
+        let start = CGPoint(x: 100, y: 100)
+        let square = EditorInteraction.constrained(CGPoint(x: 300, y: 150), from: start, tool: .ellipse)
+        #expect(square == CGPoint(x: 300, y: 300))
+        let flat = EditorInteraction.constrained(CGPoint(x: 300, y: 110), from: start, tool: .line)
+        #expect(abs(flat.y - 100) < 1e-9 && flat.x > 299)
+    }
+
+    @Test func circlesAndLinesAreSaved() throws {
+        var document = EditorDocument()
+        drag(&document, CGPoint(x: 10, y: 10), CGPoint(x: 90, y: 50), tool: .ellipse)
+        drag(&document, CGPoint(x: 10, y: 80), CGPoint(x: 90, y: 80), tool: .line)
+        let base = TestImages.make(width: 100, height: 100) {
+            $0.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+            $0.fill(CGRect(x: 0, y: 0, width: 100, height: 100))
+        }
+        let out = try #require(EditorRenderer.render(base: base, document: document))
+        let marked = try #require(out.dataProvider?.data) as Data
+        #expect(marked != base.dataProvider?.data as Data?)
+    }
+
     @Test func aTurnedLabelStaysOnThePicture() {
         var document = EditorDocument()
         document.annotations = [

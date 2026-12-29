@@ -19,9 +19,15 @@ struct SelectionBackground: View {
 struct Chip: View {
     let text: String
     let isSelected: Bool
+    var symbol: String?
 
     var body: some View {
-        Text(text)
+        HStack(spacing: 5) {
+            if let symbol {
+                Image(systemName: symbol)
+            }
+            Text(text)
+        }
             .font(.system(size: 11, weight: .semibold))
             .padding(.horizontal, 11)
             .frame(height: 26)

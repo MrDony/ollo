@@ -24,7 +24,9 @@ struct ActivityLogView: View {
                     Button {
                         filter = option
                     } label: {
-                        Chip(text: title(for: option), isSelected: filter == option)
+                        Chip(
+                            text: title(for: option), isSelected: filter == option,
+                            symbol: symbol(for: option))
                     }
                     .buttonStyle(.plain)
                 }
@@ -32,7 +34,7 @@ struct ActivityLogView: View {
                 Spacer()
 
                 Button(action: showFile) {
-                    Text(config.showFile)
+                    Label(config.showFile, systemImage: "doc.text")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(Theme.muted)
                 }
@@ -69,6 +71,14 @@ struct ActivityLogView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .olloOpenSelectedScreenshot)) { _ in
             showFile()
+        }
+    }
+
+    private func symbol(for filter: ActivityHistory.Filter) -> String {
+        switch filter {
+        case .all: "tray.full"
+        case .captures: "camera.viewfinder"
+        case .failures: "exclamationmark.triangle"
         }
     }
 

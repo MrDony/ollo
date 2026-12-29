@@ -173,7 +173,8 @@ In the library, press ⌘E on a screenshot. It opens in its own window:
 
 | Key | Does |
 |---|---|
-| R / A / T / C | Box, arrow, text, crop |
+| R / O / L / A / T / C | Box, circle, line, arrow, text, crop |
+| ⇧ while drawing | Square, perfect circle, or a line at a multiple of 45° |
 | 1–6 | Colour, of the next mark or the selected one |
 | [ ] | Smaller / larger line and text (S, M, L, XL) |
 | ↑↓←→ | Nudge the selected mark (⇧ moves further) |

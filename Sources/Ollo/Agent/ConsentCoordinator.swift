@@ -230,14 +230,20 @@ private struct ConsentPromptView: View {
             HStack(spacing: 8) {
                 Spacer()
 
-                Button(strings.deny) { onChoice(.deny) }
+                Button { onChoice(.deny) } label: {
+                    Label(strings.deny, systemImage: "xmark")
+                }
                     .buttonStyle(PromptButtonStyle(kind: .secondary))
                     .keyboardShortcut(.cancelAction)
 
-                Button(strings.alwaysAllow) { onChoice(.always) }
+                Button { onChoice(.always) } label: {
+                    Label(strings.alwaysAllow, systemImage: "checkmark.shield")
+                }
                     .buttonStyle(PromptButtonStyle(kind: .secondary))
 
-                Button(strings.allowOnce) { onChoice(.allowOnce) }
+                Button { onChoice(.allowOnce) } label: {
+                    Label(strings.allowOnce, systemImage: "checkmark")
+                }
                     .buttonStyle(PromptButtonStyle(kind: .primary))
                     .keyboardShortcut(.defaultAction)
             }

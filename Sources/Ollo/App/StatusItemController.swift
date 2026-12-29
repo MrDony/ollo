@@ -34,23 +34,26 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         let strings = AppConfig.shared.menuBar
 
         menu.removeAllItems()
-        menu.addItem(entry(strings.open, #selector(openChosen), shortcut: .openOllo))
-        menu.addItem(entry(strings.capture, #selector(captureChosen), shortcut: .captureScreen))
+        menu.addItem(entry(strings.open, #selector(openChosen), "macwindow", shortcut: .openOllo))
+        menu.addItem(
+            entry(strings.capture, #selector(captureChosen), "camera.viewfinder", shortcut: .captureScreen))
         menu.addItem(.separator())
-        menu.addItem(entry(strings.library, #selector(libraryChosen)))
-        menu.addItem(entry(strings.settings, #selector(settingsChosen)))
+        menu.addItem(entry(strings.library, #selector(libraryChosen), "photo.on.rectangle"))
+        menu.addItem(entry(strings.settings, #selector(settingsChosen), "gearshape"))
         menu.addItem(.separator())
 
         let quit = NSMenuItem(
             title: strings.quit, action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        quit.image = NSImage(systemSymbolName: "power", accessibilityDescription: nil)
         menu.addItem(quit)
     }
 
     private func entry(
-        _ title: String, _ action: Selector, shortcut: ShortcutAction? = nil
+        _ title: String, _ action: Selector, _ symbol: String, shortcut: ShortcutAction? = nil
     ) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
         item.target = self
+        item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
 
         guard let shortcut else { return item }
 
