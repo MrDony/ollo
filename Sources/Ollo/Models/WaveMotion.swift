@@ -45,17 +45,38 @@ struct Glide {
 enum WaveScene: CaseIterable {
     case home, windows, displays, library, settings, activity
 
-    /// Where the large and the small glow rest, in window widths and heights from the
-    /// top left. They sit on or just past the corners.
-    var glows: (large: CGPoint, small: CGPoint) {
+    /// Where the large and the small glow rest on the edge of the window, as places on
+    /// its loop: 0 top left, 1 top right, 2 bottom right, 3 bottom left.
+    var glows: (large: Double, small: Double) {
         switch self {
-        case .home: (CGPoint(x: 0.02, y: 1.04), CGPoint(x: 1.0, y: -0.04))
-        case .windows: (CGPoint(x: 0.92, y: -0.02), CGPoint(x: 0.06, y: 1.0))
-        case .displays: (CGPoint(x: 0.30, y: 1.08), CGPoint(x: 0.82, y: -0.06))
-        case .library: (CGPoint(x: 0.98, y: 1.04), CGPoint(x: 0.02, y: -0.04))
-        case .settings: (CGPoint(x: 1.0, y: 0.08), CGPoint(x: 0.08, y: 1.0))
-        case .activity: (CGPoint(x: 0.0, y: 0.16), CGPoint(x: 0.98, y: 0.96))
+        case .home: (3, 1)
+        case .windows: (1, 3)
+        case .displays: (2.7, 0.82)
+        case .library: (2, 0)
+        case .settings: (1.1, 2.92)
+        case .activity: (3.84, 1.96)
         }
+    }
+
+    /// The point at a place on the loop, in window widths and heights from the top left.
+    static func edgePoint(_ place: Double) -> CGPoint {
+        var t = place.truncatingRemainder(dividingBy: 4)
+        if t < 0 { t += 4 }
+
+        return switch t {
+        case ..<1: CGPoint(x: t, y: 0)
+        case ..<2: CGPoint(x: 1, y: t - 1)
+        case ..<3: CGPoint(x: 3 - t, y: 1)
+        default: CGPoint(x: 0, y: 4 - t)
+        }
+    }
+
+    /// `target` renumbered so that gliding there from `current` takes the shorter way
+    /// round; a tie goes clockwise, so both glows turn the same way.
+    static func shortestWay(from current: Double, to target: Double) -> Double {
+        var step = (target - current).remainder(dividingBy: 4)
+        if step <= -2 + 1e-9 { step += 4 }
+        return current + step
     }
 
     /// How high the wave stands, as a share of the window from the bottom.

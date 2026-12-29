@@ -4,6 +4,7 @@ import SwiftUI
 struct ScreenshotLibraryView: View {
     /// True while the name is being typed, so Escape cancels that first.
     @Binding var isEditing: Bool
+    @Environment(\.railFocused) private var railFocused
     @State private var renameText = ""
     @State private var problem: String?
     /// Text recognised in each screenshot, filled in as the index catches up.
@@ -157,9 +158,13 @@ struct ScreenshotLibraryView: View {
         .onReceive(
             NotificationCenter.default.publisher(for: .olloNavigateSelection)
         ) { notification in
-            guard !isEditing, let direction = notification.object as? String else { return }
+            guard !isEditing, !railFocused, let direction = notification.object as? String
+            else { return }
 
             switch direction {
+            case AppConfig.shared.controls.directionLeft where !isSearchFocused:
+                NotificationCenter.default.post(name: .olloFocusRail, object: nil)
+
             case AppConfig.shared.controls.directionDown:
                 moveSelection(1)
 

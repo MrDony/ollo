@@ -5,10 +5,12 @@ struct SelectionBackground: View {
     let isSelected: Bool
     var radius: CGFloat = Theme.radius
     var resting: Color = .clear
+    @Environment(\.railFocused) private var railFocused
 
     var body: some View {
         RoundedRectangle(cornerRadius: radius)
-            .fill(isSelected ? Theme.selection : resting)
+            // The cursor is in one place: while it is in the side bar, not here.
+            .fill(isSelected && !railFocused ? Theme.selection : resting)
             .animation(.easeOut(duration: 0.15), value: isSelected)
     }
 }
@@ -103,4 +105,9 @@ extension View {
                 .allowsHitTesting(false)
         }
     }
+}
+
+extension EnvironmentValues {
+    /// True inside a page while the arrow keys belong to the side bar.
+    @Entry var railFocused = false
 }

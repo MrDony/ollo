@@ -527,6 +527,11 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
             case 125: direction = AppConfig.shared.controls.directionDown
             case 126: direction = AppConfig.shared.controls.directionUp
 
+            // Tab steps between the side bar and the page, from anywhere.
+            case 48 where !(NSApp.keyWindow?.firstResponder is NSTextView):
+                NotificationCenter.default.post(name: .olloToggleRail, object: nil)
+                return nil
+
             case 36, 76:
                 NotificationCenter.default.post(
                     name: .olloConfirmSelection,
@@ -688,6 +693,7 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
         panel.setContentSize(panelSize)
         center(panel)
         WaveState.shared.isRunning = true
+        NotificationCenter.default.post(name: .olloLauncherShown, object: nil)
 
         // Shown before activating: activating with no window here makes macOS leave
         // a full-screen app for the desktop.
@@ -780,6 +786,9 @@ extension Notification.Name {
     static let olloCaptureSelectedDisplay =
         Notification.Name("olloCaptureSelectedDisplay")
 
+    static let olloFocusRail = Notification.Name("olloFocusRail")
+    static let olloToggleRail = Notification.Name("olloToggleRail")
+    static let olloLauncherShown = Notification.Name("olloLauncherShown")
     static let olloNavigateSelection =
         Notification.Name("ollo.navigateSelection")
 

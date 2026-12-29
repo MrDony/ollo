@@ -21,32 +21,12 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         guard item == nil else { return }
 
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = Self.haloGlyph()
+        item.button?.image = HaloGlyph.image(side: 18)
 
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
         self.item = item
-    }
-
-    /// The app icon's ring as a flat shape; as a template it follows the menu bar's colour.
-    private static func haloGlyph() -> NSImage {
-        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
-            let tilt = NSAffineTransform()
-            tilt.translateX(by: 9, yBy: 9)
-            tilt.rotate(byDegrees: -8)
-            tilt.concat()
-
-            let ring = NSBezierPath(ovalIn: NSRect(x: -6.5, y: -8, width: 13, height: 16))
-            ring.appendOval(in: NSRect(x: -2.2, y: -4.6, width: 6, height: 9.6))
-            ring.windingRule = .evenOdd
-            NSColor.black.setFill()
-            ring.fill()
-            return true
-        }
-        image.isTemplate = true
-        image.accessibilityDescription = "Ollo"
-        return image
     }
 
     /// Rebuilt on every opening, so it always shows the current shortcuts.

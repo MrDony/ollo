@@ -14,10 +14,8 @@ final class WaveState: ObservableObject {
     private var scene = WaveScene.home
     private(set) var level = Glide(WaveScene.home.level)
     private(set) var position = Glide(WaveScene.home.position, stiffness: 2.6)
-    private(set) var largeX = Glide(WaveScene.home.glows.large.x)
-    private(set) var largeY = Glide(WaveScene.home.glows.large.y)
-    private(set) var smallX = Glide(WaveScene.home.glows.small.x)
-    private(set) var smallY = Glide(WaveScene.home.glows.small.y)
+    private(set) var large = Glide(WaveScene.home.glows.large)
+    private(set) var small = Glide(WaveScene.home.glows.small)
     /// Goes up by one on every change; how far it still has to go is how rough it is.
     private(set) var ripple = Glide(0, stiffness: 2.6)
     private var settling: Task<Void, Never>?
@@ -29,10 +27,8 @@ final class WaveState: ObservableObject {
         let now = Date.timeIntervalSinceReferenceDate
         level.move(to: next.level, at: now)
         position.move(to: next.position, at: now)
-        largeX.move(to: next.glows.large.x, at: now)
-        largeY.move(to: next.glows.large.y, at: now)
-        smallX.move(to: next.glows.small.x, at: now)
-        smallY.move(to: next.glows.small.y, at: now)
+        large.move(to: WaveScene.shortestWay(from: large.destination, to: next.glows.large), at: now)
+        small.move(to: WaveScene.shortestWay(from: small.destination, to: next.glows.small), at: now)
         ripple.move(to: ripple.destination + 1, at: now)
 
         isMoving = true
@@ -78,7 +74,7 @@ struct GradientWave: View {
         let swell = 1 + surge * 0.12
         glow(
             in: canvas, size: size,
-            centre: CGPoint(x: state.largeX.value(at: time), y: state.largeY.value(at: time)),
+            centre: WaveScene.edgePoint(state.large.value(at: time)),
             reach: CGSize(width: 0.62 * swell, height: 0.68 * swell),
             stops: [
                 .init(color: Theme.accent.opacity(0.92), location: 0),
@@ -88,7 +84,7 @@ struct GradientWave: View {
             ])
         glow(
             in: canvas, size: size,
-            centre: CGPoint(x: state.smallX.value(at: time), y: state.smallY.value(at: time)),
+            centre: WaveScene.edgePoint(state.small.value(at: time)),
             reach: CGSize(width: 0.34 * swell, height: 0.40 * swell),
             stops: [
                 .init(color: Color(hex: 0xCD96FF).opacity(0.85), location: 0),

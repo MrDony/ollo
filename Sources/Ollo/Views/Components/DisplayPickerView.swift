@@ -20,6 +20,8 @@ struct DisplayPickerView: View {
         displays.first { $0.id == selectedDisplayID }
     }
 
+    @Environment(\.railFocused) private var railFocused
+
     var body: some View {
         VStack(spacing: 12) {
             header
@@ -70,9 +72,11 @@ struct DisplayPickerView: View {
                 return
             }
 
-            if let step = GridStep.Direction(named: direction, controls: AppConfig.shared.controls) {
-                moveSelection(step)
-            }
+            guard !railFocused,
+                let step = GridStep.Direction(named: direction, controls: AppConfig.shared.controls)
+            else { return }
+
+            moveSelection(step)
         }
     }
 
@@ -202,9 +206,16 @@ struct DisplayPickerView: View {
     }
 
     private func moveSelection(_ direction: GridStep.Direction) {
-        guard !displays.isEmpty, !isCapturing else { return }
+        guard !isCapturing else { return }
 
         let current = displays.firstIndex { $0.id == selectedDisplayID } ?? 0
+
+        // Past the left column is the side bar.
+        if direction == .left && current % columns == 0 {
+            NotificationCenter.default.post(name: .olloFocusRail, object: nil)
+            return
+        }
+        guard !displays.isEmpty else { return }
         let next = GridStep.index(
             from: current, moving: direction, columns: columns, count: displays.count)
 

@@ -14,6 +14,8 @@ struct ContentView: View {
     @State private var showingWindowPicker = false
     @State private var showingDisplayPicker = false
     @State private var copyModeEnabled = SettingsStore.shared.copyModeEnabled
+    /// The arrow keys are in one of two places: the page, or the side bar.
+    @State private var inRail = false
 
     /// The screen on show, in the same order of precedence as `page`.
     private var scene: WaveScene {
@@ -35,9 +37,13 @@ struct ContentView: View {
     // MARK: - Body
     var body: some View {
         HStack(spacing: 10) {
-            RailView(place: place, go: go)
+            RailView(place: place, isFocused: inRail) { target in
+                inRail = false
+                go(target)
+            }
 
             page
+                .environment(\.railFocused, inRail)
                 .padding(16)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
@@ -65,7 +71,13 @@ struct ContentView: View {
                 "Ollo (ContentView.swift): notifcation for olloNavigateSelection direction:\(direction)"
             )
             if direction == AppConfig.shared.controls.directionBack {
+                inRail = false
                 goBackIfRequired()
+                return
+            }
+
+            if inRail {
+                navigateRail(direction)
                 return
             }
 
@@ -79,11 +91,11 @@ struct ContentView: View {
             }
 
             switch direction {
-            case AppConfig.shared.controls.directionLeft,
-                AppConfig.shared.controls.directionUp:
+            case AppConfig.shared.controls.directionLeft:
+                inRail = true
+            case AppConfig.shared.controls.directionUp:
                 moveSelection(-1)
-            case AppConfig.shared.controls.directionRight,
-                AppConfig.shared.controls.directionDown:
+            case AppConfig.shared.controls.directionDown:
                 moveSelection(1)
             default:
                 break
@@ -92,6 +104,10 @@ struct ContentView: View {
         .onReceive(
             NotificationCenter.default.publisher(for: .olloConfirmSelection)
         ) { _ in
+            if inRail {
+                inRail = false
+                return
+            }
             if showingWindowPicker {
                 // Return confirms the selected window.
                 // The picker is responsible for capturing it.
@@ -115,6 +131,7 @@ struct ContentView: View {
 
             perform(selectedAction)
         }
+        .modifier(RailFocusRequests(inRail: $inRail))
         .onReceive(
             NotificationCenter.default.publisher(for: .olloCommandCPressed)
         ) { _ in
@@ -133,27 +150,24 @@ struct ContentView: View {
         .onReceive(
             NotificationCenter.default.publisher(for: .olloOpenScreenshotsLibrary)
         ) { notification in
-            print(
-                "Ollo (ContentView.swift): notifcation for olloOpenScreenshotsLibrary")
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
-                showingLibrary = true
-            }
+            inRail = false
+            go(.library)
         }
         .onReceive(
             NotificationCenter.default.publisher(for: .olloOpenSettings)
         ) { _ in
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
-                showingLibrary = false
-                showingSettings = true
-            }
+            inRail = false
+            go(.settings)
         }
         .onReceive(
             NotificationCenter.default.publisher(for: .olloEscapePressed)
         ) { _ in
             print(
                 "Ollo (ContentView.swift): notifcation for olloEscapePressed")
-            // Escape first ends typing in Settings, and only then leaves it.
-            if showingSettings && showingActivity {
+            // Escape first leaves the side bar, then ends typing, and only then the page.
+            if inRail {
+                inRail = false
+            } else if showingSettings && showingActivity {
                 showingActivity = false
             } else if showingSettings && settingsEditing {
                 settingsEditing = false
@@ -258,12 +272,13 @@ struct ContentView: View {
 
             copyModeSwitch
 
-            KeyHints(text: "↑↓ move   ↵ capture   esc close")
+            KeyHints(text: "↑↓ move   ↵ capture   ← side bar   esc close")
                 .padding(.top, 8)
         }
         .transition(pageTransition)
         .onReceive(NotificationCenter.default.publisher(for: .olloPickAction)) { note in
             guard let action = note.object as? CaptureAction else { return }
+            inRail = false
             perform(action)
         }
     }
@@ -381,6 +396,24 @@ struct ContentView: View {
 
         withAnimation(Theme.motion) {
             selectedAction = actions[(index + offset + actions.count) % actions.count]
+        }
+    }
+
+    /// ↑↓ walk the side bar, showing each place as they go; → goes into the page.
+    private func navigateRail(_ direction: String) {
+        let controls = AppConfig.shared.controls
+        let places = RailView.Place.allCases
+        let index = places.firstIndex(of: place) ?? 0
+
+        switch direction {
+        case controls.directionUp where index > 0:
+            go(places[index - 1])
+        case controls.directionDown where index < places.count - 1:
+            go(places[index + 1])
+        case controls.directionRight:
+            inRail = false
+        default:
+            break
         }
     }
 
@@ -523,5 +556,24 @@ struct ContentView: View {
                 type: payload.type
             )
         }
+    }
+}
+
+/// The ways into and out of the side bar that come from elsewhere.
+private struct RailFocusRequests: ViewModifier {
+    @Binding var inRail: Bool
+
+    func body(content: Content) -> some View {
+        content
+            // A page asks for this when ← has nothing left to do there.
+            .onReceive(NotificationCenter.default.publisher(for: .olloFocusRail)) { _ in
+                inRail = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .olloToggleRail)) { _ in
+                inRail.toggle()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .olloLauncherShown)) { _ in
+                inRail = false
+            }
     }
 }

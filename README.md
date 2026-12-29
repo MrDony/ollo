@@ -153,7 +153,7 @@ Using Raycast, Alfred or Spotlight on ⌥Space? macOS does not report that anoth
 
 ### Look
 
-Near-black with two violet glows, a faint grid and a soft wave along the bottom. All of it holds still until you change screen, then it travels to its new place with a short ripple. With Reduce Motion it jumps there instead. The app icon is rendered by `scripts/make-icon.swift`.
+Near-black with two violet glows that travel round the window's edge, a faint grid and a soft wave along the bottom. All of it holds still until you change screen, then it travels to its new place with a short ripple. With Reduce Motion it jumps there instead. The app icon is rendered by `scripts/make-icon.swift`.
 
 ## Menu bar
 

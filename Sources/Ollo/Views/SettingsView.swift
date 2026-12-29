@@ -27,6 +27,7 @@ struct SettingsView: View {
     @State private var folderPath = StorageLocation.directory().path
     @State private var focus: Row = .quality
     @FocusState private var fieldFocused: Bool
+    @Environment(\.railFocused) private var railFocused
 
     private enum Row: Hashable {
         case quality
@@ -104,14 +105,15 @@ struct SettingsView: View {
         .onReceive(
             NotificationCenter.default.publisher(for: .olloNavigateSelection)
         ) { notification in
-            guard !isEditing, !showingActivity, let direction = notification.object as? String else { return }
+            guard !isEditing, !showingActivity, !railFocused,
+                let direction = notification.object as? String else { return }
 
             handleNavigation(direction)
         }
         .onReceive(
             NotificationCenter.default.publisher(for: .olloConfirmSelection)
         ) { _ in
-            guard !showingActivity else { return }
+            guard !showingActivity, !railFocused else { return }
 
             if isEditing {
                 commitNewBlockedApp()
@@ -498,7 +500,9 @@ struct SettingsView: View {
         case .menuBar: setToggle(.menuBar, offset > 0)
         case .shortcut(let action):
             if offset < 0 { resetShortcut(action) }
-        default: break
+        // Rows with nothing to change give ← to the side bar.
+        default:
+            if offset < 0 { NotificationCenter.default.post(name: .olloFocusRail, object: nil) }
         }
     }
 

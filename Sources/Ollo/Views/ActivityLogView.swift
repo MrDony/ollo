@@ -4,6 +4,7 @@ import SwiftUI
 /// What AI programs asked Ollo for. ↑↓ moves, ←→ filters, Return shows the screenshot,
 /// ⌘O shows the log file.
 struct ActivityLogView: View {
+    @Environment(\.railFocused) private var railFocused
     @State private var entries: [AuditEntry] = []
     @State private var filter: ActivityHistory.Filter = .all
     @State private var selected = 0
@@ -61,10 +62,10 @@ struct ActivityLogView: View {
         .onAppear { entries = ActivityHistory.load(from: FileAuditLog.defaultURL) }
         .onChange(of: filter) { _, _ in selected = 0 }
         .onReceive(NotificationCenter.default.publisher(for: .olloNavigateSelection)) { note in
-            navigate(note.object as? String)
+            if !railFocused { navigate(note.object as? String) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .olloConfirmSelection)) { _ in
-            showScreenshot()
+            if !railFocused { showScreenshot() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .olloOpenSelectedScreenshot)) { _ in
             showFile()
@@ -143,7 +144,9 @@ struct ActivityLogView: View {
         switch direction {
         case controls.directionUp: selected = max(selected - 1, 0)
         case controls.directionDown: selected = min(selected + 1, max(visible.count - 1, 0))
-        case controls.directionLeft: filter = filters[max(index - 1, 0)]
+        case controls.directionLeft where index == 0:
+            NotificationCenter.default.post(name: .olloFocusRail, object: nil)
+        case controls.directionLeft: filter = filters[index - 1]
         case controls.directionRight: filter = filters[min(index + 1, filters.count - 1)]
         default: break
         }

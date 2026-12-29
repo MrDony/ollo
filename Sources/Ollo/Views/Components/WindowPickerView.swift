@@ -26,6 +26,8 @@ struct WindowPickerView: View {
         windows.first { $0.id == selectedWindowID }
     }
 
+    @Environment(\.railFocused) private var railFocused
+
     var body: some View {
         VStack(spacing: 12) {
             header
@@ -78,9 +80,11 @@ struct WindowPickerView: View {
                 return
             }
 
-            if let step = GridStep.Direction(named: direction, controls: AppConfig.shared.controls) {
-                moveSelection(step)
-            }
+            guard !railFocused,
+                let step = GridStep.Direction(named: direction, controls: AppConfig.shared.controls)
+            else { return }
+
+            moveSelection(step)
         }
 
     }
@@ -222,9 +226,16 @@ struct WindowPickerView: View {
     }
 
     private func moveSelection(_ direction: GridStep.Direction) {
-        guard !windows.isEmpty, !isCapturing else { return }
+        guard !isCapturing else { return }
 
         let current = windows.firstIndex { $0.id == selectedWindowID } ?? 0
+
+        // Past the left column is the side bar.
+        if direction == .left && current % columns == 0 {
+            NotificationCenter.default.post(name: .olloFocusRail, object: nil)
+            return
+        }
+        guard !windows.isEmpty else { return }
         let next = GridStep.index(
             from: current, moving: direction, columns: columns, count: windows.count)
 
