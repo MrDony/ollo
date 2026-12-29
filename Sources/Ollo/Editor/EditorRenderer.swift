@@ -13,9 +13,12 @@ enum EditorRenderer {
     static func fontSize(unit: CGFloat) -> CGFloat { 18 * unit }
 
     /// The two barbs and the tip of an arrow, used by both the preview and the export.
-    static func arrowHead(from start: CGPoint, to end: CGPoint, unit: CGFloat) -> [CGPoint] {
+    static func arrowHead(
+        from start: CGPoint, to end: CGPoint, unit: CGFloat, size: CGFloat = 1
+    ) -> [CGPoint] {
         let angle = atan2(end.y - start.y, end.x - start.x)
-        let length = 14 * unit
+        // Grows with the line, but more gently.
+        let length = 14 * unit * (1 + size) / 2
         let spread = CGFloat.pi / 7
         return [
             CGPoint(x: end.x - length * cos(angle - spread), y: end.y - length * sin(angle - spread)),
@@ -94,7 +97,7 @@ enum EditorRenderer {
 
         context.setStrokeColor(a.color.cgColor)
         context.setFillColor(a.color.cgColor)
-        context.setLineWidth(lineWidth(unit: unit))
+        context.setLineWidth(lineWidth(unit: unit) * a.size)
         context.setLineCap(.round)
         context.setLineJoin(.round)
 
@@ -106,7 +109,7 @@ enum EditorRenderer {
             context.move(to: a.start)
             context.addLine(to: a.end)
             context.strokePath()
-            let head = arrowHead(from: a.start, to: a.end, unit: unit)
+            let head = arrowHead(from: a.start, to: a.end, unit: unit, size: a.size)
             context.move(to: head[0])
             context.addLine(to: head[1])
             context.addLine(to: head[2])
@@ -121,7 +124,7 @@ enum EditorRenderer {
             shadow.shadowBlurRadius = 2 * unit
             shadow.shadowOffset = NSSize(width: 0, height: -unit)
             let attributes: [NSAttributedString.Key: Any] = [
-                .font: NSFont.systemFont(ofSize: fontSize(unit: unit), weight: .bold),
+                .font: NSFont.systemFont(ofSize: fontSize(unit: unit) * a.size, weight: .bold),
                 .foregroundColor: NSColor(cgColor: a.color.cgColor) ?? NSColor.red,
                 .shadow: shadow,
             ]

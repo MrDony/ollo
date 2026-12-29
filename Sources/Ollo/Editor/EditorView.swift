@@ -39,14 +39,18 @@ struct EditorView: View {
     @State private var displayImage: CGImage
     @State private var tool: EditorTool = .rectangle
     @State private var color: EditorColor = .red
-    @State private var dragStart: CGPoint?
-    @State private var dragEnd: CGPoint?
+    @State private var size: CGFloat = MarkSize.medium.scale
+    /// The press in progress: what it holds, and where it began and is now.
+    @State private var dragging: (target: EditorTarget, start: CGPoint, end: CGPoint)?
     @State private var selectedID: UUID?
-    @State private var movingID: UUID?
+    /// Where the label being typed starts, and which one it replaces.
     @State private var textPoint: CGPoint?
+    @State private var editingID: UUID?
     @State private var textValue = ""
     @State private var status = ""
     @State private var discardArmed = false
+    /// The mark that was already selected when the current press began.
+    @State private var clickedAgain: UUID?
     @FocusState private var textFocused: Bool
     @FocusState private var rootFocused: Bool
 
@@ -62,6 +66,8 @@ struct EditorView: View {
     }
 
     private var document: EditorDocument { history.current }
+    private var unit: CGFloat { EditorRenderer.unit(for: imageSize) }
+    private var selected: Annotation? { document.annotations.first { $0.id == selectedID } }
     private var imageSize: CGSize {
         CGSize(width: displayImage.width, height: displayImage.height)
     }
@@ -96,60 +102,92 @@ struct EditorView: View {
     }
 
     private var toolbar: some View {
-        HStack(spacing: 6) {
-            ForEach(EditorTool.allCases, id: \.self) { item in
-                Button { select(item) } label: {
-                    shortcut(key(for: item).uppercased(), label(for: item))
-                }
-                .buttonStyle(ToolChip(active: tool == item))
-            }
-
-            HStack(spacing: 7) {
-                ForEach(Array(EditorColor.allCases.enumerated()), id: \.element) { index, item in
-                    Button { color = item } label: {
-                        Circle()
-                            .fill(Color(cgColor: item.cgColor))
-                            .frame(width: 14, height: 14)
-                            .overlay(
-                                Circle().stroke(
-                                    Palette.accent.opacity(color == item ? 1 : 0), lineWidth: 2
-                                ).padding(-3))
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                ForEach(EditorTool.allCases, id: \.self) { item in
+                    Button { select(item) } label: {
+                        shortcut(key(for: item).uppercased(), label(for: item))
                     }
-                    .buttonStyle(.plain)
-                    .help("\(index + 1) \(item.rawValue)")
+                    .buttonStyle(ToolChip(active: tool == item))
                 }
+
+                Spacer()
+
+                Group {
+                    Button { rotate() } label: { shortcut("⌘R", "Rotate") }
+                        .keyboardShortcut("r", modifiers: .command)
+                    Button { undo() } label: { shortcut("⌘Z", "Undo") }
+                        .keyboardShortcut("z", modifiers: .command)
+                        .disabled(!history.canUndo)
+                    Button { redo() } label: { shortcut("⇧⌘Z", "Redo") }
+                        .keyboardShortcut("z", modifiers: [.command, .shift])
+                        .disabled(!history.canRedo)
+                    Button { copy() } label: { shortcut("⌘C", "Copy") }
+                        .keyboardShortcut("c", modifiers: .command)
+                }
+                .buttonStyle(ToolChip())
+                // While typing, these keys belong to the words.
+                .disabled(textPoint != nil)
+
+                Button { save() } label: { shortcut("⌘S", "Save copy") }
+                    .buttonStyle(ToolChip(prominent: true))
+                    .keyboardShortcut("s", modifiers: .command)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .background(Palette.chip, in: RoundedRectangle(cornerRadius: 8))
 
-            Button { history.apply { $0.rotateClockwise(currentSize: imageSize) } } label: {
-                shortcut("⌘R", "Rotate")
+            HStack(spacing: 6) {
+                colorSwatches
+
+                HStack(spacing: 2) {
+                    ForEach(MarkSize.allCases, id: \.self) { item in
+                        Button { setSize(item.scale) } label: { Text(item.label).frame(minWidth: 14) }
+                            .buttonStyle(ToolChip(active: abs(size - item.scale) < 0.01))
+                    }
+                }
+                .help("Line and text size  [ ]")
+
+                Spacer()
+
+                Group {
+                    if tool == .crop {
+                        Button { clearCrop() } label: { shortcut("X", "Reset crop") }
+                            .disabled(document.crop == nil)
+                    } else {
+                        Button { duplicate() } label: { shortcut("⌘D", "Duplicate") }
+                            .keyboardShortcut("d", modifiers: .command)
+                        Button { deleteSelected() } label: { shortcut("⌫", "Delete") }
+                    }
+                }
+                .buttonStyle(ToolChip())
+                .disabled(tool != .crop && (selected == nil || textPoint != nil))
             }
-            .buttonStyle(ToolChip())
-            .keyboardShortcut("r", modifiers: .command)
-
-            Button { history.undo() } label: { shortcut("⌘Z", "Undo") }
-                .buttonStyle(ToolChip())
-                .keyboardShortcut("z", modifiers: .command)
-                .disabled(!history.canUndo)
-            Button { history.redo() } label: { shortcut("⇧⌘Z", "Redo") }
-                .buttonStyle(ToolChip())
-                .keyboardShortcut("z", modifiers: [.command, .shift])
-                .disabled(!history.canRedo)
-
-            Spacer()
-
-            Button { copy() } label: { shortcut("⌘C", "Copy") }
-                .buttonStyle(ToolChip())
-                .keyboardShortcut("c", modifiers: .command)
-            Button { save() } label: { shortcut("⌘S", "Save copy") }
-                .buttonStyle(ToolChip(prominent: true))
-                .keyboardShortcut("s", modifiers: .command)
         }
         .padding(.horizontal, 14)
         .padding(.top, 34)  // room for the window buttons
         .padding(.bottom, 10)
+    }
+
+    private var colorSwatches: some View {
+        HStack(spacing: 7) {
+            ForEach(Array(EditorColor.allCases.enumerated()), id: \.element) { index, item in
+                Button { setColor(item) } label: {
+                    Circle()
+                        .fill(Color(cgColor: item.cgColor))
+                        .frame(width: 14, height: 14)
+                        // So that black shows on the dark bar.
+                        .overlay(Circle().strokeBorder(.white.opacity(0.35), lineWidth: 1))
+                        .overlay(
+                            Circle().stroke(
+                                Palette.accent.opacity(color == item ? 1 : 0), lineWidth: 2
+                            ).padding(-3))
+                        .contentShape(Rectangle().inset(by: -4))
+                }
+                .buttonStyle(.plain)
+                .help("\(index + 1) \(item.rawValue)")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(Palette.chip, in: RoundedRectangle(cornerRadius: 8))
     }
 
     private var statusBar: some View {
@@ -161,8 +199,9 @@ struct EditorView: View {
             Text(status.isEmpty ? hint : status)
                 .font(.system(size: 11))
                 .foregroundStyle(.white.opacity(0.55))
+                .lineLimit(1)
             Spacer()
-            Text("\(Int(imageSize.width)) × \(Int(imageSize.height))")
+            Text(dimensions)
                 .font(.system(size: 11, design: .monospaced))
                 .foregroundStyle(.white.opacity(0.4))
         }
@@ -173,16 +212,41 @@ struct EditorView: View {
         .padding(.vertical, 8)
     }
 
+    private var dimensions: String {
+        let full = "\(Int(imageSize.width)) × \(Int(imageSize.height))"
+        guard let crop = preview.crop else { return full }
+        return "\(Int(crop.width)) × \(Int(crop.height)) of \(full)"
+    }
+
     private var hint: String {
-        switch tool {
-        case .rectangle: return "Drag to draw a box · drag a mark to move it · ⌫ deletes it"
-        case .arrow: return "Drag to draw an arrow · drag a mark to move it · ⌫ deletes it"
-        case .text: return "Click, type, ↵ · drag a label to move it"
-        case .crop: return "Drag the area to keep · X clears the crop"
+        if textPoint != nil { return "Type, then ↵ or click elsewhere · esc cancels" }
+        if tool == .crop {
+            return document.crop == nil
+                ? "Drag the area to keep" : "Drag inside to move, handles to resize · X resets"
+        }
+        switch selected?.kind {
+        case .rectangle, .arrow:
+            return "Drag to move, handles to resize · arrows nudge · ⌫ deletes"
+        case .text:
+            return "Click again or ↵ to edit · drag the handle to resize · ⌫ deletes"
+        case nil:
+            return switch tool {
+            case .rectangle: "Drag to draw a box · click a mark to select it"
+            case .arrow: "Drag to draw an arrow · click a mark to select it"
+            default: "Click to type · click a mark to select it"
+            }
         }
     }
 
     // MARK: - Canvas
+
+    /// The document as it would be if the press were released now.
+    private var preview: EditorDocument {
+        guard let dragging else { return document }
+        var result = document
+        apply(dragging.target, from: dragging.start, to: dragging.end, to: &result, minimumDrag: 0)
+        return result
+    }
 
     private var canvasArea: some View {
         GeometryReader { geo in
@@ -206,14 +270,21 @@ struct EditorView: View {
                     .frame(width: w, height: h)
                     .contentShape(Rectangle())
                     .gesture(drag(scale: k))
+                    .onContinuousHover { phase in hover(phase, scale: k) }
 
                 if let textPoint {
+                    let points = EditorRenderer.fontSize(unit: unit) * size * k
                     TextField("Text", text: $textValue)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: points, weight: .bold))
+                        .foregroundStyle(Color(cgColor: color.cgColor))
                         .focused($textFocused)
-                        .frame(width: 220)
+                        .fixedSize()
+                        .frame(minWidth: 60, alignment: .leading)
+                        .background(.black.opacity(0.35))
                         .offset(x: textPoint.x * k, y: textPoint.y * k)
                         .onSubmit { commitText() }
+                        .onExitCommand { escape() }
                 }
             }
             .frame(width: w, height: h, alignment: .topLeading)
@@ -224,64 +295,108 @@ struct EditorView: View {
         .padding(.horizontal, 14)
     }
 
+    private func target(at point: CGPoint, scale k: CGFloat) -> EditorTarget {
+        EditorInteraction.target(
+            at: point, tool: tool, document: document, selected: selectedID,
+            tolerance: 9 / k, unit: unit)
+    }
+
+    @discardableResult
+    private func apply(
+        _ target: EditorTarget, from start: CGPoint, to end: CGPoint,
+        to document: inout EditorDocument, minimumDrag: CGFloat
+    ) -> UUID? {
+        EditorInteraction.apply(
+            target, from: start, to: end, to: &document, tool: tool, color: color, size: size,
+            bounds: CGRect(origin: .zero, size: imageSize), unit: unit, minimumDrag: minimumDrag)
+    }
+
     private func drag(scale k: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
-                if dragStart == nil {
-                    let start = clamp(value.startLocation, scale: k)
-                    movingID = mark(at: start, scale: k)
-                    selectedID = movingID
-                    dragStart = start
-                }
-                dragEnd = clamp(value.location, scale: k)
-            }
-            .onEnded { value in
-                let start = clamp(value.startLocation, scale: k)
                 let end = clamp(value.location, scale: k)
-                dragStart = nil
-                dragEnd = nil
-                let distance = hypot(end.x - start.x, end.y - start.y)
-
-                // The press was on an existing mark: move it instead of making a new one.
-                if let id = movingID ?? mark(at: start, scale: k) {
-                    movingID = nil
-                    selectedID = id
-                    if distance > 2 {
-                        history.apply { document in
-                            document.annotations = document.annotations.map {
-                                $0.id == id ? $0.moved(dx: end.x - start.x, dy: end.y - start.y) : $0
-                            }
-                        }
-                    }
+                if dragging != nil {
+                    dragging?.end = end
                     return
                 }
 
-                switch tool {
-                case .rectangle, .arrow:
-                    guard distance > 4 else { return }
-                    let kind: Annotation.Kind = tool == .rectangle ? .rectangle : .arrow
-                    history.apply {
-                        $0.annotations.append(Annotation(kind: kind, start: start, end: end, color: color))
-                    }
-                case .crop:
-                    let rect = EditorRenderer.normalized(start, end)
-                    guard rect.width > 8, rect.height > 8 else { return }
-                    history.apply { $0.crop = rect }
-                case .text:
-                    textValue = ""
-                    textPoint = start
-                    textFocused = true
+                let start = clamp(value.startLocation, scale: k)
+                status = ""
+                discardArmed = false
+
+                // A press elsewhere finishes the label being typed, and does no more.
+                if textPoint != nil {
+                    commitText()
+                    selectedID = nil
+                    clickedAgain = nil
+                    return
                 }
+
+                let held = target(at: start, scale: k)
+                if case .move(let id) = held { pick(id, unless: selectedID) }
+                dragging = (held, start, end)
+            }
+            .onEnded { value in
+                guard let press = dragging else { return }
+                dragging = nil
+                let end = clamp(value.location, scale: k)
+                let minimum = 4 / k
+                let clicked = hypot(end.x - press.start.x, end.y - press.start.y) <= minimum
+
+                // A second click on a label opens it for editing.
+                if clicked, case .move(let id) = press.target, clickedAgain == id,
+                    case .text = selected?.kind {
+                    edit(id)
+                    return
+                }
+
+                var next = document
+                let chosen = apply(
+                    press.target, from: press.start, to: end, to: &next, minimumDrag: minimum)
+                history.apply { $0 = next }
+
+                switch press.target {
+                case .draw where tool == .text:
+                    selectedID = nil
+                    begin(at: press.start)
+                case .draw, .move, .resize:
+                    selectedID = chosen
+                case .cropDraw, .cropMove, .cropResize:
+                    break
+                }
+                clickedAgain = selectedID
+                // A label resized by its handle keeps that size in the toolbar.
+                if let selected { size = selected.size }
             }
     }
 
-    /// The topmost mark under `point` (image pixels). The crop tool ignores marks.
-    private func mark(at point: CGPoint, scale k: CGFloat) -> UUID? {
-        guard tool != .crop else { return nil }
-        let fontSize = EditorRenderer.fontSize(unit: EditorRenderer.unit(for: imageSize))
-        return document.annotations.last {
-            $0.hit(point, tolerance: 8 / k, fontSize: fontSize)
-        }?.id
+    /// Selecting a mark shows its colour and size in the toolbar.
+    private func pick(_ id: UUID, unless current: UUID?) {
+        clickedAgain = current
+        selectedID = id
+        guard let mark = document.annotations.first(where: { $0.id == id }) else { return }
+        color = mark.color
+        size = mark.size
+    }
+
+    private func hover(_ phase: HoverPhase, scale k: CGFloat) {
+        guard case .active(let location) = phase, dragging == nil else {
+            if case .ended = phase { NSCursor.arrow.set() }
+            return
+        }
+
+        let cursor: NSCursor =
+            switch target(at: clamp(location, scale: k), scale: k) {
+            case .move, .cropMove: .openHand
+            case .resize(_, .box(let edges)), .cropResize(let edges):
+                edges == .left || edges == .right
+                    ? .resizeLeftRight
+                    : edges == .top || edges == .bottom ? .resizeUpDown : .crosshair
+            case .resize: .pointingHand
+            case .draw: tool == .text ? .iBeam : .crosshair
+            case .cropDraw: .crosshair
+            }
+        cursor.set()
     }
 
     private func clamp(_ p: CGPoint, scale k: CGFloat) -> CGPoint {
@@ -291,20 +406,15 @@ struct EditorView: View {
     }
 
     private func drawMarks(in context: inout GraphicsContext, scale k: CGFloat) {
-        let unit = EditorRenderer.unit(for: imageSize)
-        var marks = document.annotations
-        if let id = movingID, let s = dragStart, let e = dragEnd {
-            marks = marks.map { $0.id == id ? $0.moved(dx: e.x - s.x, dy: e.y - s.y) : $0 }
-        } else if let s = dragStart, let e = dragEnd, tool == .rectangle || tool == .arrow {
-            marks.append(Annotation(kind: tool == .rectangle ? .rectangle : .arrow, start: s, end: e, color: color))
-        }
-        let style = StrokeStyle(
-            lineWidth: EditorRenderer.lineWidth(unit: unit) * k, lineCap: .round, lineJoin: .round)
+        let shown = preview
 
-        for mark in marks {
+        for mark in shown.annotations where mark.id != editingID {
             let a = CGPoint(x: mark.start.x * k, y: mark.start.y * k)
             let b = CGPoint(x: mark.end.x * k, y: mark.end.y * k)
             let shade = Color(cgColor: mark.color.cgColor)
+            let style = StrokeStyle(
+                lineWidth: EditorRenderer.lineWidth(unit: unit) * mark.size * k,
+                lineCap: .round, lineJoin: .round)
             switch mark.kind {
             case .rectangle:
                 context.stroke(Path(EditorRenderer.normalized(a, b)), with: .color(shade), style: style)
@@ -313,8 +423,10 @@ struct EditorView: View {
                 line.move(to: a)
                 line.addLine(to: b)
                 context.stroke(line, with: .color(shade), style: style)
-                let head = EditorRenderer.arrowHead(from: mark.start, to: mark.end, unit: unit)
-                    .map { CGPoint(x: $0.x * k, y: $0.y * k) }
+                let head = EditorRenderer.arrowHead(
+                    from: mark.start, to: mark.end, unit: unit, size: mark.size
+                )
+                .map { CGPoint(x: $0.x * k, y: $0.y * k) }
                 var barbs = Path()
                 barbs.move(to: head[0])
                 barbs.addLine(to: head[1])
@@ -322,31 +434,44 @@ struct EditorView: View {
                 context.stroke(barbs, with: .color(shade), style: style)
             case .text(let string):
                 let text = Text(string)
-                    .font(.system(size: EditorRenderer.fontSize(unit: unit) * k, weight: .bold))
+                    .font(.system(size: EditorRenderer.fontSize(unit: unit) * mark.size * k, weight: .bold))
                     .foregroundColor(shade)
                 context.draw(text, at: a, anchor: .topLeading)
             }
         }
 
-        // A dot at each end shows which mark ⌫ will remove.
-        if let chosen = marks.first(where: { $0.id == selectedID }) {
-            for p in [chosen.start, chosen.end] {
-                let dot = CGRect(x: p.x * k - 4, y: p.y * k - 4, width: 8, height: 8)
-                context.fill(Path(ellipseIn: dot), with: .color(.white))
-                context.stroke(Path(ellipseIn: dot), with: .color(Palette.accent), lineWidth: 1.5)
-            }
-        }
-
         // Dim what the crop will remove.
-        var area: CGRect? = document.crop
-        if tool == .crop, let s = dragStart, let e = dragEnd { area = EditorRenderer.normalized(s, e) }
-        if let area {
+        if let area = shown.crop {
             let r = CGRect(x: area.minX * k, y: area.minY * k, width: area.width * k, height: area.height * k)
             var dim = Path(CGRect(x: 0, y: 0, width: imageSize.width * k, height: imageSize.height * k))
             dim.addRect(r)
             context.fill(dim, with: .color(.black.opacity(0.55)), style: FillStyle(eoFill: true))
             context.stroke(Path(r), with: .color(.white), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+            if tool == .crop {
+                for handle in EditorInteraction.handles(of: area) {
+                    drawHandle(at: handle.at, in: &context, scale: k)
+                }
+            }
         }
+
+        // The selected mark shows its handles.
+        if tool != .crop, editingID == nil,
+            let chosen = shown.annotations.first(where: { $0.id == selectedID }) {
+            if case .text = chosen.kind {
+                let box = chosen.bounds(unit: unit)
+                let r = CGRect(x: box.minX * k, y: box.minY * k, width: box.width * k, height: box.height * k)
+                context.stroke(Path(r), with: .color(.white), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            }
+            for handle in chosen.grips(unit: unit) {
+                drawHandle(at: handle.at, in: &context, scale: k)
+            }
+        }
+    }
+
+    private func drawHandle(at point: CGPoint, in context: inout GraphicsContext, scale k: CGFloat) {
+        let dot = CGRect(x: point.x * k - 5, y: point.y * k - 5, width: 10, height: 10)
+        context.fill(Path(ellipseIn: dot), with: .color(.white))
+        context.stroke(Path(ellipseIn: dot), with: .color(Palette.accent), lineWidth: 2)
     }
 
     // MARK: - Actions
@@ -372,54 +497,187 @@ struct EditorView: View {
     private func select(_ item: EditorTool) {
         commitText()
         tool = item
+        if item == .crop { selectedID = nil }
         discardArmed = false
+        status = ""
         rootFocused = true
     }
 
+    private func setColor(_ value: EditorColor) {
+        color = value
+        restyle { $0.color = value }
+    }
+
+    private func setSize(_ value: CGFloat) {
+        size = value
+        restyle { $0.size = value }
+    }
+
+    /// Applies a change of colour or size to the selected mark. A label being typed
+    /// takes it when it is committed.
+    private func restyle(_ change: (inout Annotation) -> Void) {
+        status = ""
+        if textPoint != nil {
+            textFocused = true
+            return
+        }
+        rootFocused = true
+        guard let id = selectedID else { return }
+        history.apply { EditorInteraction.change(id, in: &$0, change) }
+    }
+
+    private func deleteSelected() {
+        guard let id = selectedID else { return }
+        history.apply { $0.annotations.removeAll { $0.id == id } }
+        selectedID = nil
+        rootFocused = true
+    }
+
+    private func duplicate() {
+        guard let original = selected else { return }
+        let offset = 14 * unit
+        var copy = Annotation(
+            kind: original.kind, start: original.start, end: original.end, color: original.color)
+        copy.size = original.size
+        copy = copy.moved(dx: offset, dy: offset)
+        history.apply { $0.annotations.append(copy) }
+        selectedID = copy.id
+        rootFocused = true
+    }
+
+    private func nudge(dx: CGFloat, dy: CGFloat) {
+        guard let id = selectedID else { return }
+        history.apply { EditorInteraction.change(id, in: &$0) { $0 = $0.moved(dx: dx, dy: dy) } }
+    }
+
+    private func rotate() {
+        commitText()
+        history.apply { $0.rotateClockwise(currentSize: imageSize) }
+    }
+
+    private func undo() {
+        step { $0.undo() }
+    }
+
+    private func redo() {
+        step { $0.redo() }
+    }
+
+    /// A mark that comes back is selected, ready to be worked on again.
+    private func step(_ move: (inout EditorHistory) -> Void) {
+        let before = Set(document.annotations.map(\.id))
+        move(&history)
+        let returned = document.annotations.filter { !before.contains($0.id) }
+        if returned.count == 1 { selectedID = returned[0].id }
+        forgetMissingSelection()
+    }
+
+    private func forgetMissingSelection() {
+        if selected == nil { selectedID = nil }
+        if let selected {
+            color = selected.color
+            size = selected.size
+        }
+    }
+
+    private func clearCrop() {
+        history.apply { $0.crop = nil }
+        rootFocused = true
+    }
+
+    private func begin(at point: CGPoint) {
+        textValue = ""
+        editingID = nil
+        textPoint = point
+        textFocused = true
+    }
+
+    private func edit(_ id: UUID) {
+        guard let mark = document.annotations.first(where: { $0.id == id }),
+            case .text(let string) = mark.kind
+        else { return }
+        selectedID = id
+        color = mark.color
+        size = mark.size
+        textValue = string
+        editingID = id
+        textPoint = mark.start
+        textFocused = true
+    }
+
     private func handleKey(_ press: KeyPress) -> KeyPress.Result {
-        guard textPoint == nil, press.modifiers.isEmpty else { return .ignored }
-        let character = press.characters.lowercased()
-        if let item = EditorTool.allCases.first(where: { key(for: $0) == character }) {
-            select(item)
-            return .handled
+        guard textPoint == nil, press.modifiers.subtracting([.shift, .numericPad]).isEmpty
+        else { return .ignored }
+
+        let step = (press.modifiers.contains(.shift) ? 10 : 1) * unit
+        switch press.key {
+        case .leftArrow: nudge(dx: -step, dy: 0)
+        case .rightArrow: nudge(dx: step, dy: 0)
+        case .upArrow: nudge(dx: 0, dy: -step)
+        case .downArrow: nudge(dx: 0, dy: step)
+        case .delete, .deleteForward: deleteSelected()
+        case .return:
+            if let id = selectedID { edit(id) }
+        default:
+            let character = press.characters.lowercased()
+            if let item = EditorTool.allCases.first(where: { key(for: $0) == character }) {
+                select(item)
+            } else if press.characters == "\u{7f}" {
+                deleteSelected()
+            } else if character == "x" {
+                clearCrop()
+            } else if character == "[" || character == "]" {
+                setSize(MarkSize.stepped(from: size, by: character == "[" ? -1 : 1).scale)
+            } else if let n = Int(character), (1...EditorColor.allCases.count).contains(n) {
+                setColor(EditorColor.allCases[n - 1])
+            } else {
+                return .ignored
+            }
         }
-        if press.key == .delete || press.characters == "\u{7f}", let id = selectedID {
-            history.apply { $0.annotations.removeAll { $0.id == id } }
-            selectedID = nil
-            return .handled
-        }
-        if character == "x" {
-            history.apply { $0.crop = nil }
-            return .handled
-        }
-        if let n = Int(character), (1...EditorColor.allCases.count).contains(n) {
-            color = EditorColor.allCases[n - 1]
-            return .handled
-        }
-        return .ignored
+        return .handled
     }
 
     private func commitText() {
         guard let point = textPoint else { return }
         let value = textValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let replaced = editingID
         textPoint = nil
+        editingID = nil
         textValue = ""
         rootFocused = true
-        guard !value.isEmpty else { return }
-        history.apply {
-            $0.annotations.append(Annotation(kind: .text(value), start: point, end: point, color: color))
+
+        if let replaced {
+            history.apply { document in
+                if value.isEmpty {
+                    document.annotations.removeAll { $0.id == replaced }
+                } else {
+                    EditorInteraction.change(replaced, in: &document) {
+                        $0.kind = .text(value)
+                        $0.color = color
+                        $0.size = size
+                    }
+                }
+            }
+            forgetMissingSelection()
+        } else if !value.isEmpty {
+            var mark = Annotation(kind: .text(value), start: point, end: point, color: color)
+            mark.size = size
+            history.apply { $0.annotations.append(mark) }
+            selectedID = mark.id
+            clickedAgain = mark.id
         }
     }
 
     private func escape() {
         if textPoint != nil {
             textPoint = nil
+            editingID = nil
             textValue = ""
             rootFocused = true
-        } else if dragStart != nil {
-            movingID = nil
-            dragStart = nil
-            dragEnd = nil
+        } else if dragging != nil {
+            dragging = nil
+        } else if selectedID != nil {
+            selectedID = nil
         } else if history.isModified && !discardArmed {
             discardArmed = true
             status = "Unsaved changes · Esc again to discard, ⌘S to save"

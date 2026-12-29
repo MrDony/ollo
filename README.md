@@ -174,15 +174,19 @@ In the library, press ⌘E on a screenshot. It opens in its own window:
 | Key | Does |
 |---|---|
 | R / A / T / C | Box, arrow, text, crop |
-| 1–6 | Colour |
+| 1–6 | Colour, of the next mark or the selected one |
+| [ ] | Smaller / larger line and text (S, M, L, XL) |
+| ↑↓←→ | Nudge the selected mark (⇧ moves further) |
+| ↵ | Edit the selected label |
+| ⌘D / ⌫ | Duplicate / delete the selected mark |
 | ⌘R | Rotate 90° |
 | ⌘Z / ⇧⌘Z | Undo / redo |
-| X | Clear the crop |
+| X | Reset the crop |
 | ⌘S | Save a copy next to the original (`name edited.png`) |
 | ⌘C | Copy the edited image |
-| Esc | Close (asks once if there are unsaved changes) |
+| Esc | Deselect, then close (asks once if there are unsaved changes) |
 
-Drag a mark to move it; ⌫ deletes the selected one.
+Click a mark to select it. Drag it to move it, or drag its handles to resize it: eight on a box, both ends of an arrow, one on a label. Click a selected label again to change its words. The crop can be moved and resized after it is drawn.
 
 The original file is never changed.
 

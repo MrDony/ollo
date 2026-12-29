@@ -36,6 +36,8 @@ struct Annotation: Identifiable, Equatable, Sendable {
     var start: CGPoint
     var end: CGPoint
     var color: EditorColor
+    /// Line thickness or type size, as a multiple of the normal one.
+    var size: CGFloat = 1
 
     init(kind: Kind, start: CGPoint, end: CGPoint, color: EditorColor) {
         self.id = UUID()
@@ -48,14 +50,15 @@ struct Annotation: Identifiable, Equatable, Sendable {
 
 extension Annotation {
     /// Whether `point` is on this mark: a box's outline, an arrow's shaft, or a label.
-    func hit(_ point: CGPoint, tolerance: CGFloat, fontSize: CGFloat) -> Bool {
+    func hit(_ point: CGPoint, tolerance: CGFloat, unit: CGFloat) -> Bool {
+        // A thick line is as easy to grab as it looks.
+        let reach = max(tolerance, EditorRenderer.lineWidth(unit: unit) * size / 2)
+
         switch kind {
         case .rectangle:
-            let rect = CGRect(
-                x: min(start.x, end.x), y: min(start.y, end.y),
-                width: abs(end.x - start.x), height: abs(end.y - start.y))
-            let inner = rect.insetBy(dx: tolerance, dy: tolerance)
-            return rect.insetBy(dx: -tolerance, dy: -tolerance).contains(point)
+            let rect = bounds(unit: unit)
+            let inner = rect.insetBy(dx: reach, dy: reach)
+            return rect.insetBy(dx: -reach, dy: -reach).contains(point)
                 && (inner.isNull || !inner.contains(point))
 
         case .arrow:
@@ -63,14 +66,10 @@ extension Annotation {
             let lengthSquared = dx * dx + dy * dy
             let t = lengthSquared == 0
                 ? 0 : min(1, max(0, ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared))
-            return hypot(point.x - start.x - t * dx, point.y - start.y - t * dy) <= tolerance
+            return hypot(point.x - start.x - t * dx, point.y - start.y - t * dy) <= reach
 
-        case .text(let string):
-            // An estimate of the label's box; exact glyph widths are not needed to grab it.
-            let box = CGRect(
-                x: start.x, y: start.y,
-                width: CGFloat(string.count) * fontSize * 0.6, height: fontSize * 1.25)
-            return box.insetBy(dx: -tolerance, dy: -tolerance).contains(point)
+        case .text:
+            return bounds(unit: unit).insetBy(dx: -tolerance, dy: -tolerance).contains(point)
         }
     }
 
@@ -101,9 +100,18 @@ struct EditorDocument: Equatable, Sendable {
     mutating func rotateClockwise(currentSize: CGSize) {
         func turn(_ p: CGPoint) -> CGPoint { CGPoint(x: currentSize.height - p.y, y: p.x) }
 
+        let unit = EditorRenderer.unit(for: currentSize)
         quarterTurns = (quarterTurns + 1) % 4
         annotations = annotations.map {
             var a = $0
+            // Words stay upright, so a label turns about its middle.
+            if case .text = a.kind {
+                let box = a.bounds(unit: unit)
+                let middle = turn(CGPoint(x: box.midX, y: box.midY))
+                a.start = CGPoint(x: middle.x - box.width / 2, y: middle.y - box.height / 2)
+                a.end = a.start
+                return a
+            }
             a.start = turn(a.start)
             a.end = turn(a.end)
             return a

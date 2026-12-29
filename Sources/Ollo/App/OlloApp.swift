@@ -54,6 +54,25 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
     /// The window size of the screen on show.
     private var panelSize = WaveScene.home.windowSize
 
+    /// Never shown (Ollo has no menu bar of its own), but it is what makes ⌘X ⌘C ⌘V ⌘A
+    /// and ⌘Z work in text fields.
+    private func installEditMenu() {
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(
+            withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+
+        let item = NSMenuItem()
+        item.submenu = edit
+        let menu = NSMenu()
+        menu.addItem(item)
+        NSApp.mainMenu = menu
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Flush the log line by line, so it is live when output goes to a file.
         setvbuf(stdout, nil, _IOLBF, 0)
@@ -62,6 +81,7 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
 
         NSApp.setActivationPolicy(.accessory)
         createOlloPanel()
+        installEditMenu()
 
         _ = registerGlobalHotKeys()
         configureStatusItem()
