@@ -162,7 +162,7 @@ struct EditorView: View {
             }
             .buttonStyle(ToolChip(prominent: true))
             .keyboardShortcut("s", modifiers: .command)
-            .help("Save over this screenshot  ⌘S")
+            .help("Save  ⌘S")
         }
         .padding(.horizontal, 14)
         .padding(.top, 34)  // room for the window buttons
@@ -744,33 +744,69 @@ struct EditorView: View {
         commitText()
 
         if history.isModified {
-            let alert = NSAlert()
-            alert.messageText = "Save your changes?"
-            alert.addButton(withTitle: "Save")
-            alert.addButton(withTitle: "Keep editing")
-            alert.addButton(withTitle: "Discard")
-
-            switch alert.runModal() {
-            case .alertFirstButtonReturn:
-                guard save() else { return }
-            case .alertThirdButtonReturn:
-                break
-            default:
-                return
+            switch askHowToSave("Save your changes?", orElse: ["Discard", "Keep editing"]) {
+            case .copy: guard saveCopy() else { return }
+            case .overwrite: guard overwrite() else { return }
+            case .other(0): break
+            case .other: return
             }
         }
 
         onClose()
     }
 
-    /// Writes the edits onto the screenshot itself.
-    @discardableResult
-    private func save() -> Bool {
+    private enum SaveChoice {
+        case copy, overwrite
+        /// One of the extra buttons, counted from the first of them.
+        case other(Int)
+    }
+
+    /// The warning before anything is written. A copy is first, so that ↵ never
+    /// overwrites; esc presses the last button.
+    private func askHowToSave(_ title: String, orElse others: [String]) -> SaveChoice {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = title
+        alert.informativeText =
+            originalKept
+            ? "Overwriting changes this screenshot. The untouched original is already in the Trash."
+            : "Overwriting changes the original screenshot. The old version goes to the Trash."
+        alert.addButton(withTitle: "Save a copy")
+        alert.addButton(withTitle: "Overwrite original").hasDestructiveAction = true
+        for other in others {
+            alert.addButton(withTitle: other)
+        }
+        alert.buttons.last?.keyEquivalent = "\u{1b}"
+
+        let pressed =
+            alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+        rootFocused = true
+
+        return switch pressed {
+        case 0: .copy
+        case 1: .overwrite
+        default: .other(pressed - 2)
+        }
+    }
+
+    /// ⌘S: asks whether to write onto the screenshot or beside it.
+    private func save() {
         commitText()
         guard history.isModified else {
             status = "Nothing to save"
-            return true
+            return
         }
+
+        switch askHowToSave("Save over the original?", orElse: ["Cancel"]) {
+        case .copy: saveCopy()
+        case .overwrite: overwrite()
+        case .other: break
+        }
+    }
+
+    /// Writes the edits onto the screenshot itself. Only after the warning.
+    @discardableResult
+    private func overwrite() -> Bool {
         guard let image = EditorRenderer.render(base: base, document: document),
             EditorExport.overwrite(image, at: sourceURL, keepingOriginal: !originalKept)
         else {
@@ -783,16 +819,18 @@ struct EditorView: View {
     }
 
     /// Leaves the screenshot as it was and writes the edits beside it.
-    private func saveCopy() {
+    @discardableResult
+    private func saveCopy() -> Bool {
         commitText()
         let url = EditorExport.editedURL(for: sourceURL)
         guard let image = EditorRenderer.render(base: base, document: document),
             EditorRenderer.writePNG(image, to: url)
         else {
             status = "Could not save"
-            return
+            return false
         }
         saved(to: url, note: "Saved \(url.lastPathComponent)")
+        return true
     }
 
     private func saved(to url: URL, note: String) {

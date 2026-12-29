@@ -183,7 +183,7 @@ In the library, press ⌘E on a screenshot. It opens in its own window:
 | ⌘R | Rotate 90° |
 | ⌘Z / ⇧⌘Z | Undo / redo |
 | X | Reset the crop |
-| ⌘S | Save onto the screenshot (the first time, the original goes to the Trash) |
+| ⌘S | Save: asks whether to overwrite the original (which then goes to the Trash) or make a copy |
 | ⇧⌘S | Save a copy next to the original (`name edited.png`) |
 | ⌘C | Copy the edited image |
 | ⌘W / Esc | Back to the library (Esc deselects first; asks if there are unsaved changes) |
