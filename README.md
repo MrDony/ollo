@@ -4,6 +4,33 @@
 
 Ollo is a native macOS application built with Swift and SwiftUI. It aims to make capturing, organizing, and searching screenshots of your work easier.
 
+## Install
+
+Needs macOS 14 or newer, on Apple silicon or Intel. Pick either way.
+
+**In Terminal** (opens without a security warning):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/MrDony/ollo/main/scripts/install.sh | bash
+```
+
+For a particular version, end the line with `| bash -s 0.1.0`.
+
+**By download:** get the `.dmg` of the version you want from
+[Releases](https://github.com/MrDony/ollo/releases), open it and drag Ollo to
+Applications. Ollo is not notarized by Apple, so the first time macOS refuses to open it:
+go to System Settings > Privacy & Security and choose **Open Anyway**. The Terminal
+installer skips this check, because files fetched by `curl` are not marked as downloaded.
+Use it only if you trust this repository.
+
+Then open Ollo (⌥Space). The first capture asks for Screen Recording permission: turn it
+on, then quit and reopen Ollo. Updates are installed the same way and keep the permission.
+
+To remove it, quit Ollo and delete `Ollo.app`. Screenshots stay in
+`~/Library/Application Support/Ollo`.
+
+What changed in each version: [CHANGELOG.md](CHANGELOG.md).
+
 ## Current Features
 
 - **Capture the current display** using Apple's ScreenCaptureKit framework.
@@ -22,33 +49,6 @@ Ollo is a native macOS application built with Swift and SwiftUI. It aims to make
 - CoreGraphics
 - ImageIO
 - Swift Package Manager
-
-## Requirements
-
-- macOS 14 or later
-- Xcode with the Swift toolchain
-- Screen Recording permission for the application or development process
-
-## Getting Started
-
-Clone the repository:
-
-```bash
-git clone <YOUR_REPOSITORY_URL>
-cd ollo
-```
-
-Build the project:
-
-```bash
-swift build
-```
-
-Run Ollo:
-
-```bash
-swift run Ollo
-```
 
 ## Permissions
 
@@ -131,14 +131,23 @@ scripts/make-signing-cert.sh      # once: a free, local signing certificate
 scripts/build-app.sh --install    # builds and copies it to ~/Applications/Ollo.app
 ```
 
-Why the certificate: macOS ties the Screen Recording permission to the app's signature.
-An ad-hoc signature changes on every build, so the permission would reset each time.
-Signed with the same certificate, rebuilds keep it. Nothing here needs an Apple Developer
-account. The app is not notarized, so on another Mac it needs approval under System
-Settings > Privacy & Security the first time it opens. Building from source avoids that.
+Building needs Xcode. Why the certificate: macOS ties the Screen Recording permission to
+the app's signature. An ad-hoc signature changes on every build, so the permission would
+reset each time. Signed with the same certificate, rebuilds keep it.
 
 The first capture asks macOS for Screen Recording permission for `Ollo`. After you turn it
 on, quit and reopen Ollo.
+
+### Releasing a version
+
+1. Set the number in `VERSION` and describe it under the same number in `CHANGELOG.md`.
+2. `scripts/package.sh` builds `dist/` for both chip types.
+3. Commit, then `git tag v0.1.0 && git push origin v0.1.0` (with the new number).
+4. On GitHub, draft a release for that tag and attach the three files in `dist/`.
+
+Always release from a Mac holding the same "Ollo Local Signing" certificate, and keep a
+backup of it (Keychain Access > export). A different certificate makes every user grant
+Screen Recording again.
 
 ## Settings
 

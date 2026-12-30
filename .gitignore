@@ -2,6 +2,9 @@
 .build/
 .swiftpm/
 
+# Packaged releases
+/dist
+
 # macOS
 .DS_Store
 

@@ -5,6 +5,9 @@
 #   scripts/build-app.sh            build to .build/app/Ollo.app
 #   scripts/build-app.sh --install  also copy it to ~/Applications/Ollo.app
 #
+# The version is in the VERSION file. OLLO_UNIVERSAL=1 builds for both Apple silicon
+# and Intel (slower; releases use it).
+#
 # Signing: macOS ties the Screen Recording permission to the app's signature. An
 # ad-hoc signature changes on every build, which resets the permission each time.
 # This script signs with a certificate named "Ollo Local Signing" so the signature
@@ -16,11 +19,16 @@ cd "$(dirname "$0")/.."
 
 IDENTITY="${OLLO_SIGNING_IDENTITY:-Ollo Local Signing}"
 APP=".build/app/Ollo.app"
-VERSION="0.1.0"
+VERSION="$(cat VERSION)"
+ARCHS=()
+if [ "${OLLO_UNIVERSAL:-}" = "1" ]; then
+    ARCHS=(--arch arm64 --arch x86_64)
+fi
 
-swift build -c release --product Ollo
-swift build -c release --product ollo-cli
-BIN="$(swift build -c release --show-bin-path)"
+# (The odd expansion is for macOS's old bash, which trips on an empty array.)
+swift build -c release ${ARCHS[@]+"${ARCHS[@]}"} --product Ollo
+swift build -c release ${ARCHS[@]+"${ARCHS[@]}"} --product ollo-cli
+BIN="$(swift build -c release ${ARCHS[@]+"${ARCHS[@]}"} --show-bin-path)"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
