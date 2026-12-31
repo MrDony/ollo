@@ -163,6 +163,7 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
+        _ = SharedScreenshot.shared
         startAgentServer()
 
         print("Ollo (OlloApp.swift): App launched; panel created and hidden.")
@@ -170,6 +171,8 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         agentServer?.stop()
+        // Also clears a copy left behind by a crash.
+        SharedScreenshot.shared.remove()
     }
 
     // MARK: - Agent interface

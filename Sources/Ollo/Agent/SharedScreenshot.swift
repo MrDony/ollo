@@ -13,11 +13,13 @@ final class SharedScreenshot: @unchecked Sendable {
     static let lifetime: TimeInterval = 600
 
     private let fileURL: URL
+    private let lifetime: TimeInterval
     private let lock = NSLock()
     private var sharedAt: Date?
 
-    init(fileURL: URL) {
+    init(fileURL: URL, lifetime: TimeInterval = SharedScreenshot.lifetime) {
         self.fileURL = fileURL
+        self.lifetime = lifetime
         // Nothing is offered that was not sent since Ollo started.
         try? FileManager.default.removeItem(at: fileURL)
     }
@@ -36,7 +38,29 @@ final class SharedScreenshot: @unchecked Sendable {
         else { return false }
 
         sharedAt = time
+        // Deleted on time, whether or not anything comes to ask for it.
+        DispatchQueue.global().asyncAfter(deadline: .now() + lifetime) { [weak self] in
+            self?.remove(sharedAt: time)
+        }
         return true
+    }
+
+    /// Takes the picture back.
+    func remove() {
+        lock.lock()
+        defer { lock.unlock() }
+
+        sharedAt = nil
+        try? FileManager.default.removeItem(at: fileURL)
+    }
+
+    /// Only if nothing newer has been sent since.
+    private func remove(sharedAt time: Date) {
+        lock.lock()
+        let isStill = sharedAt == time
+        lock.unlock()
+
+        if isStill { remove() }
     }
 
     /// The copy, while it is still on offer.
@@ -45,7 +69,7 @@ final class SharedScreenshot: @unchecked Sendable {
         defer { lock.unlock() }
 
         guard let sharedAt else { return nil }
-        guard time.timeIntervalSince(sharedAt) < Self.lifetime else {
+        guard time.timeIntervalSince(sharedAt) < lifetime else {
             self.sharedAt = nil
             try? FileManager.default.removeItem(at: fileURL)
             return nil

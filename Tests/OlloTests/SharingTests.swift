@@ -135,6 +135,18 @@ struct SendToAITests {
         #expect(!FileManager.default.fileExists(atPath: url.path), "and then deleted")
     }
 
+    @Test func theFileGoesOnTimeEvenIfNothingAsks() async throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ollo-shared-\(UUID().uuidString).png")
+        let slot = SharedScreenshot(fileURL: url, lifetime: 0.3)
+        slot.share(page(["a"]))
+        #expect(FileManager.default.fileExists(atPath: url.path))
+
+        try await Task.sleep(nanoseconds: 900_000_000)
+
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+    }
+
     private func response(
         _ shared: URL?, consent: ConsentOutcome = .allowed
     ) async throws -> AgentResponse {
