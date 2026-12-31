@@ -38,6 +38,8 @@ extension EditorTool {
         case .ellipse: .ellipse
         case .line: .line
         case .arrow: .arrow
+        case .blur: .blur
+        case .cover: .cover
         case .text, .crop: nil
         }
     }
@@ -65,7 +67,7 @@ extension Annotation {
     /// The rectangle the mark occupies. `unit` is `EditorRenderer.unit` of the picture.
     func bounds(unit: CGFloat) -> CGRect {
         switch kind {
-        case .rectangle, .ellipse, .line, .arrow:
+        case .rectangle, .ellipse, .line, .arrow, .blur, .cover:
             return EditorRenderer.normalized(start, end)
         case .text(let string):
             let font = NSFont.systemFont(
@@ -82,7 +84,7 @@ extension Annotation {
         case .text:
             let box = bounds(unit: unit)
             return [(.textSize, CGPoint(x: box.maxX, y: box.maxY))]
-        case .rectangle, .ellipse:
+        case .rectangle, .ellipse, .blur, .cover:
             return EditorInteraction.handles(of: bounds(unit: unit)).map { (.box($0.edges), $0.at) }
         }
     }
@@ -204,7 +206,7 @@ enum EditorInteraction {
         let dx = end.x - start.x, dy = end.y - start.y
 
         switch tool.shape {
-        case .rectangle, .ellipse:
+        case .rectangle, .ellipse, .blur, .cover:
             let side = max(abs(dx), abs(dy))
             return CGPoint(
                 x: start.x + (dx < 0 ? -side : side), y: start.y + (dy < 0 ? -side : side))

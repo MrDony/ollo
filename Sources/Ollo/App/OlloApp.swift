@@ -201,7 +201,8 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
                 }
             },
             blocked: { AppDenylist.current() },
-            audit: FileAuditLog()
+            audit: FileAuditLog(),
+            sharedScreenshot: { SharedScreenshot.shared.current() }
         )
 
         let server = AgentServer(path: AgentSocket.defaultPath) { request, peer in
@@ -566,6 +567,9 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
                 NotificationCenter.default.post(name: .olloToggleRail, object: nil)
                 return nil
 
+            case 36 where event.modifierFlags.contains(.command):
+                NotificationCenter.default.post(name: .olloSendSelectedScreenshot, object: nil)
+                return nil
             case 36, 76:
                 NotificationCenter.default.post(
                     name: .olloConfirmSelection,
@@ -875,6 +879,9 @@ extension Notification.Name {
 
     static let olloCaptureSelectedWindow =
         Notification.Name("ollo.captureSelectedWindow")
+
+    static let olloSendSelectedScreenshot =
+        Notification.Name("ollo.sendSelectedScreenshot")
 
     static let olloToastMessage =
         Notification.Name("ollo.toastMessage")

@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+- Drag a screenshot out of the library or the notification into another app.
+- Blur and Cover tools in the editor, and "Hide secrets" to cover emails, keys and card numbers.
+- "Send to AI": hand your AI tool the screenshot you marked (⌘↵).
+
 ## 0.1.1
 
 - Zoom the library preview by pinching, double-clicking or ⌘+, and drag to move around.

@@ -1,6 +1,7 @@
 // Sources/Ollo/Agent/AgentService.swift
 import CoreGraphics
 import Foundation
+import ImageIO
 
 /// Turns one JSON request line from an AI client into one JSON response.
 /// Order: decode, validate, identify the client, ask for consent, then act.
@@ -13,6 +14,7 @@ struct AgentService: Sendable {
     /// Apps AI programs may not see. Read for every request, so Settings changes apply at once.
     var blocked: @Sendable () -> AppDenylist = { .none }
     var audit: any AuditLog = NoAuditLog()
+    var sharedScreenshot: @Sendable () -> URL? = { nil }
 
     func process(_ line: Data, peer: PeerInfo) async -> Data {
         let response = await respond(to: line, peer: peer)
@@ -90,6 +92,9 @@ struct AgentService: Sendable {
 
             case .capture:
                 return .capture(try await capture(request, client: client, denylist: denylist))
+
+            case .shared:
+                return .capture(try shared(request, client: client))
             }
         } catch {
             return .failure(AgentErrorMapper.map(error))
@@ -203,6 +208,33 @@ struct AgentService: Sendable {
         return result
     }
 
+    /// The picture the user chose to send. They picked it, so the blocked list, which is
+    /// about what a program may look at by itself, does not apply.
+    private func shared(_ request: AgentRequest, client: ClientIdentity) throws -> CaptureResult {
+        guard let url = sharedScreenshot(),
+            let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+            var image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+        else {
+            throw AgentError(.nothingShared, "The user has not sent a screenshot.")
+        }
+
+        if let maxDimension = request.maxDimension {
+            image = ImageResizer.downscale(image, maxDimension: maxDimension)
+        }
+
+        let description = "the screenshot you sent"
+        var result = CaptureResult(
+            path: url.path, width: image.width, height: image.height, description: description)
+
+        if request.inline == true {
+            result.imageBase64 = SharedScreenshot.png(image)?.base64EncodedString()
+        }
+
+        didCapture(url, description, client)
+
+        return result
+    }
+
     /// macOS cannot always capture a window that is on another desktop or minimized (some
     /// app windows fail with a generic error). Say so, so the caller knows what to do.
     static func explainOffScreenFailure(_ error: Error, window: WindowInfo) -> AgentError {
@@ -229,6 +261,9 @@ struct AgentService: Sendable {
 
         case .listDisplays:
             return strings.summaryListDisplays
+
+        case .shared:
+            return strings.summaryShared
 
         case .capture:
             switch request.target?.kind {

@@ -93,6 +93,16 @@ enum GeneralUtils {
     public static let ERROR_TOAST_TYPE = "error"
     public static let INFO_TOAST_TYPE = "info"
     public static let SUCCESS_TOAST_TYPE = "success"
+    /// Puts a picture on offer to AI programs and says so.
+    @discardableResult
+    static func sendToAI(_ image: CGImage, name: String) -> Bool {
+        guard SharedScreenshot.shared.share(image) else { return false }
+        generateToast(
+            title: "Ready for your AI",
+            message: "Ask it to look at your Ollo screenshot · \(name)", type: "success")
+        return true
+    }
+
     static func generateToast(title: String, message: String, thumbnailUrl: URL? = nil, type: String) {
         if type != ERROR_TOAST_TYPE && type != INFO_TOAST_TYPE && type != SUCCESS_TOAST_TYPE {
             print("Ollo (GeneralUtils.swift): Invalid toast type: \(type). Defaulting to info.")

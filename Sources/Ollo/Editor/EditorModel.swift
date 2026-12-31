@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 enum EditorTool: String, CaseIterable, Sendable {
-    case rectangle, ellipse, line, arrow, text, crop
+    case rectangle, ellipse, line, arrow, text, blur, cover, crop
 }
 
 enum EditorColor: String, CaseIterable, Sendable {
@@ -31,6 +31,13 @@ struct Annotation: Identifiable, Equatable, Sendable {
         case line
         case arrow
         case text(String)
+        /// A coarse mosaic. Softens, but a determined reader may recover text from it.
+        case blur
+        /// A solid block. Nothing under it survives.
+        case cover
+
+        /// These change the picture itself, so they go under every other mark.
+        var hides: Bool { self == .blur || self == .cover }
     }
 
     let id: UUID
@@ -57,6 +64,9 @@ extension Annotation {
         let reach = max(tolerance, EditorRenderer.lineWidth(unit: unit) * size / 2)
 
         switch kind {
+        case .blur, .cover:
+            return bounds(unit: unit).insetBy(dx: -tolerance, dy: -tolerance).contains(point)
+
         case .rectangle:
             let rect = bounds(unit: unit)
             let inner = rect.insetBy(dx: reach, dy: reach)

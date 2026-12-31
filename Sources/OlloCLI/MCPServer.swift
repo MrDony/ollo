@@ -18,7 +18,8 @@ enum MCPServer {
 
     static let instructions = """
         Ollo takes screenshots of this Mac. Call list_windows first, then capture a \
-        window by its id. Windows on other desktops and minimized windows are listed and \
+        window by its id. When the user says they sent or marked a screenshot, call \
+        get_shared_screenshot. Windows on other desktops and minimized windows are listed and \
         can usually be captured. The user is asked to approve the first request, so a \
         failure with code consent_denied or consent_pending is a decision by the user, \
         not a fault. Every failure includes a hint.
@@ -136,6 +137,12 @@ enum MCPServer {
     static var tools: [[String: Any]] {
         [
             [
+                "name": "get_shared_screenshot",
+                "description":
+                    "The screenshot the user chose to send you with \"Send to AI\" in Ollo, with their marks on it. Call this when the user refers to a screenshot they sent, shared or marked.",
+                "inputSchema": schema(["max_dimension": maxDimensionProperty]),
+            ],
+            [
                 "name": "list_windows",
                 "description":
                     "List open windows with their ids, apps and titles, including windows on other desktops and minimized windows (is_on_screen is false for those).",
@@ -194,6 +201,12 @@ enum MCPServer {
         var target: [String: Any]?
 
         switch tool {
+        case "get_shared_screenshot":
+            request = [
+                "command": "shared", "inline": true,
+                "max_dimension": arguments["max_dimension"] ?? defaultMaxDimension,
+            ]
+
         case "list_windows":
             request = ["command": "list-windows"]
 

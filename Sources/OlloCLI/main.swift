@@ -12,6 +12,7 @@ let usage = """
     Commands:
       list-displays
       list-windows
+      shared          the screenshot you sent with "Send to AI"
       capture window  [--window-id N] [--app NAME] [--title TEXT]
       capture display [--display-id N]
       capture region  --x N --y N --width N --height N [--display-id N]
@@ -107,8 +108,12 @@ while index < arguments.count {
 var request: [String: Any] = [:]
 
 switch command {
-case "list-displays", "list-windows":
+case "list-displays", "list-windows", "shared":
     request["command"] = command
+    if command == "shared" {
+        if flags.contains("inline") { request["inline"] = true }
+        if let maxDimension = unsigned("max-dimension") { request["max_dimension"] = maxDimension }
+    }
 
 case "capture":
     guard let kind = positional.first, ["window", "display", "region"].contains(kind) else {

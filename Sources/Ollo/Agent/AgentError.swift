@@ -13,6 +13,7 @@ enum AgentErrorCode: String, Codable, CaseIterable, Sendable {
     case consentPending = "consent_pending"
     case blankCapture = "blank_capture"
     case captureFailed = "capture_failed"
+    case nothingShared = "nothing_shared"
     case olloNotRunning = "ollo_not_running"
     case internalError = "internal_error"
 

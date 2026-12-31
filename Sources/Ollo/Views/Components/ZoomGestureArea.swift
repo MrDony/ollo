@@ -10,16 +10,21 @@ struct ZoomGestureArea: NSViewRepresentable {
     /// Between fitted and magnified, at a point.
     let toggle: (CGPoint) -> Void
     let isZoomed: Bool
+    /// Dragged out of Ollo when the picture is not magnified.
+    var file: URL?
 
     func makeNSView(context: Context) -> Catcher { Catcher() }
 
     func updateNSView(_ view: Catcher, context: Context) {
         view.handlers = self
+        view.drag.url = file
         view.window?.invalidateCursorRects(for: view)
     }
 
     final class Catcher: NSView {
         var handlers: ZoomGestureArea?
+        let drag = FileDrag()
+        private var press: CGPoint?
 
         override var isFlipped: Bool { true }
         override var mouseDownCanMoveWindow: Bool { false }
@@ -47,12 +52,18 @@ struct ZoomGestureArea: NSViewRepresentable {
         }
 
         override func mouseDown(with event: NSEvent) {
+            press = event.locationInWindow
             if event.clickCount == 2 { handlers?.toggle(point(event)) }
             if handlers?.isZoomed == true { NSCursor.closedHand.set() }
         }
 
         override func mouseDragged(with event: NSEvent) {
-            handlers?.pan(CGSize(width: event.deltaX, height: event.deltaY))
+            if handlers?.isZoomed == true {
+                handlers?.pan(CGSize(width: event.deltaX, height: event.deltaY))
+            } else if let press, FileDrag.isDrag(from: press, to: event.locationInWindow) {
+                self.press = nil
+                drag.begin(in: self, with: event)
+            }
         }
 
         override func mouseUp(with event: NSEvent) {

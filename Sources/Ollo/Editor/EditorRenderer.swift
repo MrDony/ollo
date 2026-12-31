@@ -60,7 +60,25 @@ enum EditorRenderer {
         context.scaleBy(x: 1, y: -1)
 
         let unit = unit(for: CGSize(width: width, height: height))
-        for annotation in document.annotations {
+
+        // What hides the picture first, so arrows and words stay readable on top.
+        for annotation in document.annotations where annotation.kind.hides {
+            let area = normalized(annotation.start, annotation.end)
+            if annotation.kind == .cover {
+                context.setFillColor(coverColor)
+                context.fill(area)
+            } else if let mosaic = mosaic(of: rotatedBase, in: area, unit: unit) {
+                context.saveGState()
+                // The context is upside down; a picture has to be turned back to be drawn.
+                context.translateBy(x: mosaic.area.minX, y: mosaic.area.maxY)
+                context.scaleBy(x: 1, y: -1)
+                context.interpolationQuality = .none
+                context.draw(mosaic.image, in: CGRect(origin: .zero, size: mosaic.area.size))
+                context.restoreGState()
+            }
+        }
+
+        for annotation in document.annotations where !annotation.kind.hides {
             draw(annotation, in: context, unit: unit)
         }
 
@@ -71,6 +89,29 @@ enum EditorRenderer {
         let clamped = crop.integral.intersection(bounds)
         guard !clamped.isNull, clamped.width >= 1, clamped.height >= 1 else { return full }
         return full.cropping(to: clamped)
+    }
+
+    static let coverColor = CGColor(red: 0.08, green: 0.07, blue: 0.1, alpha: 1)
+
+    /// The part of `image` under `area` shrunk to a few blocks. Stretched back without
+    /// smoothing, it reads as a mosaic.
+    static func mosaic(
+        of image: CGImage, in area: CGRect, unit: CGFloat
+    ) -> (image: CGImage, area: CGRect)? {
+        let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        let area = area.integral.intersection(bounds)
+        guard !area.isNull, area.width >= 1, area.height >= 1,
+            let piece = image.cropping(to: area)
+        else { return nil }
+
+        // Big blocks: at most two down a line of text.
+        let block = max(12 * unit, min(area.width, area.height) / 2)
+        let columns = max(1, Int(area.width / block)), rows = max(1, Int(area.height / block))
+        guard let small = makeContext(width: columns, height: rows) else { return nil }
+        small.interpolationQuality = .high
+        small.draw(piece, in: CGRect(x: 0, y: 0, width: columns, height: rows))
+
+        return small.makeImage().map { ($0, area) }
     }
 
     static func writePNG(_ image: CGImage, to url: URL) -> Bool {
@@ -102,6 +143,9 @@ enum EditorRenderer {
         context.setLineJoin(.round)
 
         switch a.kind {
+        case .blur, .cover:
+            break  // drawn before the other marks
+
         case .rectangle:
             context.stroke(normalized(a.start, a.end))
 

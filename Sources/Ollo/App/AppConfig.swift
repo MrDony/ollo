@@ -161,6 +161,7 @@ struct AgentConsentSettings: Decodable {
     let summaryCaptureWindow: String
     let summaryCaptureDisplay: String
     let summaryCaptureRegion: String
+    let summaryShared: String
 }
 
 struct RegionSettings: Decodable {

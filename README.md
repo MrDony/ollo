@@ -219,6 +219,14 @@ your Keychain, where other programs cannot add themselves. Because Ollo is not s
 an Apple developer account, they are forgotten when Ollo is updated, and you are asked
 again. A script's approval also ends when the script changes.
 
+**Send to AI** (`⌘↵` in the library or editor) hands your AI tool the screenshot you are
+looking at, with your marks on it. Then ask it to look at your Ollo screenshot. The copy
+is offered for ten minutes, and the program still needs your permission to fetch it.
+
+In the editor, **Hide secrets** (`⇧⌘H`) covers emails, keys and card numbers it can read.
+It can miss some, so check before you share. **Blur** softens; use **Cover** for passwords.
+The untouched original stays in your library, or in the Trash if you save over it.
+
 If Ollo is not running, `ollo-cli` starts it (when `Ollo.app` is in `~/Applications` or
 `/Applications`). From a terminal:
 

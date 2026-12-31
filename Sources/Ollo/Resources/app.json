@@ -101,7 +101,8 @@
             "summaryListDisplays": "See the list of your displays",
             "summaryCaptureWindow": "Capture a window: %@",
             "summaryCaptureDisplay": "Capture a full display",
-            "summaryCaptureRegion": "Capture part of a display"
+            "summaryCaptureRegion": "Capture part of a display",
+            "summaryShared": "Get the screenshot you sent to AI"
         },
         "hints": {
             "invalid_request": "Check the request fields. A capture needs a target: a window, a display or a region.",
@@ -113,6 +114,7 @@
             "consent_denied": "The user declined this request. Do not retry unless the user asks you to.",
             "consent_pending": "Ollo is waiting for the user to answer its prompt. Retry shortly.",
             "blank_capture": "The window returned an empty image. It may be a helper window, protected content, or not rendered. Try another window, or bring it on screen.",
+            "nothing_shared": "Ask the user to open a screenshot in Ollo and press Send to AI (it stays available for 10 minutes), then retry.",
             "capture_failed": "macOS could not capture the target. Retry once. If it keeps failing, make sure the window is open and not protected.",
             "ollo_not_running": "Start Ollo, then retry.",
             "internal_error": "Unexpected error inside Ollo. Check Ollo's log."

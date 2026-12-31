@@ -18,7 +18,10 @@ final class ToastHUDController {
                 title: payload.title,
                 message: payload.message,
                 thumbnailUrl: payload.thumbnailUrl,
-                type: payload.type
+                type: payload.type,
+                onDrag: { [weak self] dragging in
+                    if dragging { self?.hideTask?.cancel() } else { self?.hideSoon() }
+                }
             )
             // Room for the toast's shadow.
             .padding(24)
@@ -38,8 +41,16 @@ final class ToastHUDController {
             )
         }
 
+        // A toast with a picture can be dragged from; others let clicks through.
+        panel.ignoresMouseEvents = payload.thumbnailUrl == nil
+        panel.alphaValue = 1
         panel.orderFrontRegardless()
 
+        hideSoon()
+    }
+
+    private func hideSoon() {
+        hideTask?.cancel()
         hideTask = Task { [weak panel] in
             try? await Task.sleep(nanoseconds: AppConfig.shared.ui.toastShownTime)
 

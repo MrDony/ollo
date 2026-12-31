@@ -24,6 +24,8 @@ struct AgentRequest: Codable, Equatable, Sendable {
         case listDisplays = "list-displays"
         case listWindows = "list-windows"
         case capture
+        /// The screenshot the user sent with "Send to AI".
+        case shared
     }
 
     struct Target: Codable, Equatable, Sendable {

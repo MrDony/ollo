@@ -15,6 +15,8 @@ struct ScreenshotToastView: View {
     let message: String
     let thumbnailUrl: URL?
     let type: String
+    /// Told while the picture is being dragged out, so the toast is not taken away.
+    var onDrag: (Bool) -> Void = { _ in }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -22,6 +24,7 @@ struct ScreenshotToastView: View {
                 ThumbnailView(url: thumbnailUrl, maxPixel: 208)
                     .frame(width: 104, height: 70)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .overlay { DragSource(url: thumbnailUrl, onDrag: onDrag) }
             }
             VStack(alignment: .leading, spacing: 5) {
                 Label(

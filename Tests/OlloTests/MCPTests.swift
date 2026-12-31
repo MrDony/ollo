@@ -99,7 +99,7 @@ struct MCPTests {
         #expect(result(replies, id: 1)?["protocolVersion"] as? String == "2025-06-18")
     }
 
-    @Test("tools/list describes the five tools with object schemas")
+    @Test("tools/list describes the six tools with object schemas")
     func toolList() async throws {
         let replies = try await runMCP(
             [initialize, #"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#],
@@ -109,7 +109,8 @@ struct MCPTests {
 
         #expect(
             Set(tools.compactMap { $0["name"] as? String })
-                == ["list_windows", "list_displays", "capture_window", "capture_display", "capture_region"]
+                == ["list_windows", "list_displays", "capture_window", "capture_display", "capture_region",
+                    "get_shared_screenshot"]
         )
 
         for tool in tools {

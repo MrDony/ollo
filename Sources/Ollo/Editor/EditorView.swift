@@ -53,6 +53,8 @@ struct EditorView: View {
     @State private var editingID: UUID?
     @State private var textValue = ""
     @State private var status = ""
+    /// Looking for secrets to hide.
+    @State private var searching = false
     /// Set once the picture first saved over is safely in the Trash.
     @State private var originalKept = false
     /// The mark that was already selected when the current press began.
@@ -155,6 +157,11 @@ struct EditorView: View {
                 .disabled(textPoint != nil)
                 iconButton("plus.rectangle.on.rectangle", "Save as a copy", keys: "⇧⌘S") { saveCopy() }
                     .keyboardShortcut("s", modifiers: [.command, .shift])
+                iconButton("eye.slash", "Hide secrets", keys: "⇧⌘H") { hideSecrets() }
+                    .keyboardShortcut("h", modifiers: [.command, .shift])
+                    .disabled(searching)
+                iconButton("sparkles", "Send to AI", keys: "⌘↵") { sendToAI() }
+                    .keyboardShortcut(.return, modifiers: .command)
             }
 
             Button { save() } label: {
@@ -176,6 +183,8 @@ struct EditorView: View {
         case .line: "line.diagonal"
         case .arrow: "arrow.up.right"
         case .text: "textformat"
+        case .blur: "drop.halffull"
+        case .cover: "rectangle.fill"
         case .crop: "crop"
         }
     }
@@ -261,7 +270,7 @@ struct EditorView: View {
                 ? "Drag the area to keep" : "Drag inside to move, handles to resize · X resets"
         }
         switch selected?.kind {
-        case .rectangle, .ellipse, .line, .arrow:
+        case .rectangle, .ellipse, .line, .arrow, .blur, .cover:
             return "Drag to move, handles to resize · arrows nudge · ⌫ deletes"
         case .text:
             return "Click again or ↵ to edit · drag the handle to resize · ⌫ deletes"
@@ -271,6 +280,8 @@ struct EditorView: View {
             case .ellipse: "Drag to draw an oval · ⇧ makes it a circle"
             case .line: "Drag to draw a line · ⇧ keeps it straight"
             case .arrow: "Drag to draw an arrow · click a mark to select it"
+            case .blur: "Drag over what to soften · for passwords use Cover (H)"
+            case .cover: "Drag over what to hide completely"
             default: "Click to type · click a mark to select it"
             }
         }
@@ -453,6 +464,20 @@ struct EditorView: View {
     private func drawMarks(in context: inout GraphicsContext, scale k: CGFloat) {
         let shown = preview
 
+        // The same order as the saved picture: what hides goes under every other mark.
+        for mark in shown.annotations where mark.kind.hides {
+            let area = EditorRenderer.normalized(mark.start, mark.end)
+            if mark.kind == .cover {
+                context.fill(
+                    Path(area.applying(CGAffineTransform(scaleX: k, y: k))),
+                    with: .color(Color(cgColor: EditorRenderer.coverColor)))
+            } else if let mosaic = EditorRenderer.mosaic(of: displayImage, in: area, unit: unit) {
+                context.draw(
+                    Image(decorative: mosaic.image, scale: 1).interpolation(.none),
+                    in: mosaic.area.applying(CGAffineTransform(scaleX: k, y: k)))
+            }
+        }
+
         for mark in shown.annotations where mark.id != editingID {
             let a = CGPoint(x: mark.start.x * k, y: mark.start.y * k)
             let b = CGPoint(x: mark.end.x * k, y: mark.end.y * k)
@@ -461,6 +486,8 @@ struct EditorView: View {
                 lineWidth: EditorRenderer.lineWidth(unit: unit) * mark.size * k,
                 lineCap: .round, lineJoin: .round)
             switch mark.kind {
+            case .blur, .cover:
+                break  // drawn first, below
             case .rectangle:
                 context.stroke(Path(EditorRenderer.normalized(a, b)), with: .color(shade), style: style)
             case .ellipse:
@@ -536,6 +563,8 @@ struct EditorView: View {
         case .line: return "Line"
         case .arrow: return "Arrow"
         case .text: return "Text"
+        case .blur: return "Blur"
+        case .cover: return "Cover"
         case .crop: return "Crop"
         }
     }
@@ -547,6 +576,8 @@ struct EditorView: View {
         case .line: return "l"
         case .arrow: return "a"
         case .text: return "t"
+        case .blur: return "b"
+        case .cover: return "h"
         case .crop: return "c"
         }
     }
@@ -848,6 +879,54 @@ struct EditorView: View {
         status = note
         GeneralUtils.generateToast(
             title: "Saved", message: url.lastPathComponent, thumbnailUrl: url, type: "success")
+    }
+
+    /// Covers the emails, keys and card numbers found in the picture, as one undo step.
+    private func hideSecrets() {
+        commitText()
+        searching = true
+        status = "Looking for secrets…"
+        let picture = displayImage
+        let turns = document.quarterTurns
+
+        Task {
+            let areas = await Task.detached(priority: .userInitiated) {
+                try? SecretFinder.areas(in: picture)
+            }.value
+            searching = false
+
+            // Turned meanwhile: the places no longer match.
+            guard turns == document.quarterTurns, let areas else {
+                status = "Could not look for secrets"
+                return
+            }
+            guard !areas.isEmpty else {
+                status = "No secrets found · check before sharing"
+                return
+            }
+
+            history.apply { document in
+                for area in areas {
+                    document.annotations.append(
+                        Annotation(
+                            kind: .cover, start: area.origin,
+                            end: CGPoint(x: area.maxX, y: area.maxY), color: color))
+                }
+            }
+            status = "Covered \(areas.count) · check nothing is missed"
+        }
+    }
+
+    /// Hands the AI the picture as it looks now, never the file underneath.
+    private func sendToAI() {
+        commitText()
+        guard let image = EditorRenderer.render(base: base, document: document),
+            GeneralUtils.sendToAI(image, name: sourceURL.lastPathComponent)
+        else {
+            status = "Could not send"
+            return
+        }
+        status = "Ready for your AI · ask it to look at your Ollo screenshot"
     }
 
     private func copy() {

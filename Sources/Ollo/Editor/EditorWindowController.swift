@@ -38,7 +38,7 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
         window.backgroundColor = NSColor(red: 0.031, green: 0.016, blue: 0.051, alpha: 1)
         window.appearance = NSAppearance(named: .darkAqua)
         window.isReleasedWhenClosed = false
-        window.contentMinSize = NSSize(width: 760, height: 480)
+        window.contentMinSize = NSSize(width: 900, height: 480)
         window.delegate = self
         window.contentView = NSHostingView(
             rootView: EditorView(

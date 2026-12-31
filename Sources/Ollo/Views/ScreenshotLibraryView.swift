@@ -140,6 +140,9 @@ struct ScreenshotLibraryView: View {
         // Restarts when files are added, removed or renamed.
         .task(id: screenshots.map(\.id)) { await indexText() }
         .onReceive(
+            NotificationCenter.default.publisher(for: .olloSendSelectedScreenshot)
+        ) { _ in sendToAI() }
+        .onReceive(
             NotificationCenter.default.publisher(for: .olloTrashSelectedScreenshot)
         ) { _ in trashSelected() }
         .onReceive(
@@ -293,7 +296,7 @@ struct ScreenshotLibraryView: View {
             SelectionBackground(
                 isSelected: screenshot.id == selectedScreenshot?.id, radius: 12))
         .contentShape(Rectangle())
-        .onTapGesture { selectedScreenshot = screenshot }
+        .overlay { DragSource(url: screenshot.url) { selectedScreenshot = screenshot } }
         .onAppear {
             // Reaching the last loaded row grows the list by one page.
             if screenshot.id == pagedItems.last?.id {
@@ -330,6 +333,7 @@ struct ScreenshotLibraryView: View {
                 NotificationCenter.default.post(name: .olloOpenEditor, object: screenshot.url)
             }
             tool("Text", "text.viewfinder", "⌘T") { copyText() }
+            tool("Send to AI", "sparkles", "⌘↵") { sendToAI() }
             tool("Name", "character.cursor.ibeam", "⌘N") { beginRename() }
             tool("Trash", "trash", "⌘⌫") { trashSelected() }
         }
@@ -387,12 +391,12 @@ struct ScreenshotLibraryView: View {
                 toggle: { point in
                     if zoom.isZoomed { zoom = PreviewZoom() } else { magnify(by: 2.5, at: point) }
                 },
-                isZoomed: zoom.isZoomed)
+                isZoomed: zoom.isZoomed, file: screenshot.url)
         }
         .background(.black.opacity(0.28))
         .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
         .overlay(alignment: .topTrailing) {
-            Text(zoom.isZoomed ? String(format: "%.1f× · ⌘0 fit", zoom.scale) : "pinch or ⌘+ zoom")
+            Text(zoom.isZoomed ? String(format: "%.1f× · ⌘0 fit", zoom.scale) : "pinch to zoom · drag to share")
                 .font(.caption2)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
@@ -512,6 +516,14 @@ struct ScreenshotLibraryView: View {
             GeneralUtils.generateToast(
                 title: "Text copied", message: current.fileName, type: "success")
         }
+    }
+
+    private func sendToAI() {
+        guard !isEditing, let current = selectedScreenshot,
+            let source = CGImageSourceCreateWithURL(current.url as CFURL, nil),
+            let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+        else { return }
+        GeneralUtils.sendToAI(image, name: current.fileName)
     }
 
     private func beginRename() {
