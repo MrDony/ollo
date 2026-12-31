@@ -33,6 +33,7 @@
         "shortcutsHeading": "Shortcuts",
         "openShortcutLabel": "Open Ollo",
         "captureShortcutLabel": "Capture screen",
+        "repeatShortcutLabel": "Repeat last area",
         "shortcutChange": "↵ change   ⌘⌫ reset",
         "shortcutRecording": "Press keys  ·  esc cancels",
         "shortcutNeedsModifier": "Add ⌃ or ⌥",
@@ -59,6 +60,7 @@
     "menuBar": {
         "open": "Open Ollo",
         "capture": "Capture Screen",
+        "repeatArea": "Repeat Last Area",
         "library": "Screenshot Library",
         "settings": "Settings",
         "quit": "Quit Ollo"

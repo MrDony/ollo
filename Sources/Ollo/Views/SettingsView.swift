@@ -391,9 +391,7 @@ struct SettingsView: View {
         let row = Row.shortcut(action)
 
         return rowBox(row) {
-            Text(
-                action == .openOllo ? config.openShortcutLabel : config.captureShortcutLabel
-            )
+            Text(shortcutLabel(action))
             .font(.system(size: 13, weight: .medium))
 
             Spacer(minLength: 8)
@@ -414,6 +412,14 @@ struct SettingsView: View {
                     : (shortcuts[action] ?? action.defaultShortcut).display,
                 isSelected: recording == action
             )
+        }
+    }
+
+    private func shortcutLabel(_ action: ShortcutAction) -> String {
+        switch action {
+        case .openOllo: config.openShortcutLabel
+        case .captureScreen: config.captureShortcutLabel
+        case .repeatArea: config.repeatShortcutLabel
         }
     }
 

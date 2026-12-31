@@ -19,3 +19,9 @@ struct RegionSelection {
         )
     }
 }
+
+/// A selected area as it is remembered: relative to its display, from the top left.
+struct LastRegion: Codable, Equatable {
+    let displayID: UInt32
+    let rect: CGRect
+}

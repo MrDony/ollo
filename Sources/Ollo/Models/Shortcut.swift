@@ -1,14 +1,16 @@
 import Foundation
 
-/// The two shortcuts that work from any app.
+/// The shortcuts that work from any app.
 enum ShortcutAction: String, CaseIterable {
     case openOllo
     case captureScreen
+    case repeatArea
 
     var defaultShortcut: Shortcut {
         switch self {
         case .openOllo: Shortcut(keyCode: 49, modifiers: .option, key: "Space")
         case .captureScreen: Shortcut(keyCode: 18, modifiers: [.command, .shift], key: "1")
+        case .repeatArea: Shortcut(keyCode: 19, modifiers: [.command, .shift], key: "2")
         }
     }
 }

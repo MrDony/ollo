@@ -163,6 +163,11 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
+        NotificationCenter.default.addObserver(forName: .olloHideToast, object: nil, queue: .main) {
+            [weak self] _ in
+            MainActor.assumeIsolated { self?.toastHUD.hide() }
+        }
+
         _ = SharedScreenshot.shared
         startAgentServer()
 
@@ -234,6 +239,7 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
                 switch action {
                 case .openOllo: self?.toggleOllo()
                 case .captureScreen: self?.captureMainScreen()
+                case .repeatArea: self?.repeatLastArea()
                 }
             }
         }
@@ -353,6 +359,10 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
         statusItem.openSettings = { [weak self] in
             self?.showLauncher(then: .olloOpenSettings)
         }
+        statusItem.repeatArea = { [weak self] in
+            self?.dismissOllo()
+            self?.repeatLastArea()
+        }
         statusItem.capture = { [weak self] in
             self?.dismissOllo()
             self?.captureMainScreen()
@@ -378,6 +388,19 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
             do {
                 let url = try await ScreenshotService.captureMainDisplay()
                 CaptureFeedback.report(savedAt: url, copyMode: SettingsStore.shared.copyModeEnabled)
+            } catch is CancellationError {
+            } catch {
+                CaptureFeedback.reportFailure(error)
+            }
+        }
+    }
+
+    private func repeatLastArea() {
+        Task { @MainActor in
+            do {
+                let url = try await ScreenshotService.captureLastRegion()
+                CaptureFeedback.report(savedAt: url, copyMode: SettingsStore.shared.copyModeEnabled)
+            } catch is CancellationError {
             } catch {
                 CaptureFeedback.reportFailure(error)
             }
@@ -570,6 +593,9 @@ final class OlloAppDelegate: NSObject, NSApplicationDelegate {
                 NotificationCenter.default.post(name: .olloToggleRail, object: nil)
                 return nil
 
+            case 2 where event.modifierFlags.contains(.command):
+                NotificationCenter.default.post(name: .olloToggleDelay, object: nil)
+                return nil
             case 36 where event.modifierFlags.contains(.command):
                 NotificationCenter.default.post(name: .olloSendSelectedScreenshot, object: nil)
                 return nil
@@ -885,6 +911,12 @@ extension Notification.Name {
 
     static let olloSendSelectedScreenshot =
         Notification.Name("ollo.sendSelectedScreenshot")
+
+    static let olloToggleDelay =
+        Notification.Name("ollo.toggleDelay")
+
+    static let olloHideToast =
+        Notification.Name("ollo.hideToast")
 
     static let olloToastMessage =
         Notification.Name("ollo.toastMessage")

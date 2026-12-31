@@ -14,6 +14,7 @@ struct ContentView: View {
     @State private var showingWindowPicker = false
     @State private var showingDisplayPicker = false
     @State private var copyModeEnabled = SettingsStore.shared.copyModeEnabled
+    @State private var delayEnabled = SettingsStore.shared.delayEnabled
     /// The arrow keys are in one of two places: the page, or the side bar.
     @State private var inRail = false
 
@@ -132,6 +133,7 @@ struct ContentView: View {
             perform(selectedAction)
         }
         .modifier(RailFocusRequests(inRail: $inRail))
+        .modifier(DelayToggle(isOn: $delayEnabled, isShown: scene == .home))
         .onReceive(
             NotificationCenter.default.publisher(for: .olloCommandCPressed)
         ) { _ in
@@ -270,7 +272,10 @@ struct ContentView: View {
 
             Spacer(minLength: 8)
 
-            copyModeSwitch
+            HStack(spacing: 8) {
+                copyModeSwitch
+                delaySwitch
+            }
 
             KeyHints(text: "↑↓ move   ↵ capture   ← side bar   esc close")
                 .padding(.top, 8)
@@ -284,22 +289,37 @@ struct ContentView: View {
     }
 
     private var copyModeSwitch: some View {
-        Button(action: toggleCopyMode) {
-            HStack(spacing: 12) {
-                Image(systemName: "doc.on.clipboard")
-                    .foregroundStyle(copyModeEnabled ? Theme.focus : Theme.muted)
+        optionSwitch(
+            "Copy Mode", symbol: "doc.on.clipboard", key: "⌘C", isOn: copyModeEnabled,
+            action: toggleCopyMode)
+    }
 
-                Text("Copy Mode")
+    private var delaySwitch: some View {
+        optionSwitch(
+            "\(CaptureDelay.seconds)s delay", symbol: "timer", key: "⌘D", isOn: delayEnabled
+        ) { delayEnabled.toggle() }
+    }
+
+    private func optionSwitch(
+        _ title: String, symbol: String, key: String, isOn: Bool, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol)
+                    .foregroundStyle(isOn ? Theme.focus : Theme.muted)
+
+                Text(title)
                     .font(.system(size: 13, weight: .medium))
+                    .lineLimit(1)
 
-                Spacer()
+                Spacer(minLength: 4)
 
-                KeyCap(key: "⌘C")
+                KeyCap(key: key)
 
                 Capsule()
-                    .fill(copyModeEnabled ? Theme.accent : Theme.text.opacity(0.16))
+                    .fill(isOn ? Theme.accent : Theme.text.opacity(0.16))
                     .frame(width: 34, height: 20)
-                    .overlay(alignment: copyModeEnabled ? .trailing : .leading) {
+                    .overlay(alignment: isOn ? .trailing : .leading) {
                         Circle()
                             .fill(.white)
                             .padding(2)
@@ -311,8 +331,8 @@ struct ContentView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .animation(Theme.motion, value: copyModeEnabled)
-        .accessibilityLabel("Copy Mode \(copyModeEnabled ? "on" : "off")")
+        .animation(Theme.motion, value: isOn)
+        .accessibilityLabel("\(title) \(isOn ? "on" : "off")")
     }
 
     private var pageTransition: AnyTransition {
@@ -496,6 +516,7 @@ struct ContentView: View {
                         try await ScreenshotService.captureMainDisplay()
 
                     handleCapturedScreenshot(at: savedURL)
+                } catch is CancellationError {
                 } catch {
                     GeneralUtils.generateToast(
                         title: AppConfig.shared.capture.failureTitle,
@@ -527,6 +548,7 @@ struct ContentView: View {
                 let savedURL = try await ScreenshotService.captureRegion(selection)
 
                 handleCapturedScreenshot(at: savedURL)
+            } catch is CancellationError {
             } catch {
                 GeneralUtils.generateToast(
                     title: AppConfig.shared.capture.failureTitle,
@@ -556,6 +578,20 @@ struct ContentView: View {
                 type: payload.type
             )
         }
+    }
+}
+
+/// ⌘D on the home page, and remembering the choice.
+private struct DelayToggle: ViewModifier {
+    @Binding var isOn: Bool
+    let isShown: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .onReceive(NotificationCenter.default.publisher(for: .olloToggleDelay)) { _ in
+                if isShown { isOn.toggle() }
+            }
+            .onChange(of: isOn) { _, enabled in SettingsStore.shared.delayEnabled = enabled }
     }
 }
 

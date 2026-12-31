@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 enum EditorTool: String, CaseIterable, Sendable {
-    case rectangle, ellipse, line, arrow, text, blur, cover, crop
+    case rectangle, ellipse, line, arrow, text, step, highlight, blur, cover, crop
 }
 
 enum EditorColor: String, CaseIterable, Sendable {
@@ -31,6 +31,11 @@ struct Annotation: Identifiable, Equatable, Sendable {
         case line
         case arrow
         case text(String)
+        /// A numbered circle. Its number is its place among the steps, so deleting one
+        /// renumbers the rest.
+        case step
+        /// A see-through band of colour.
+        case highlight
         /// A coarse mosaic. Softens, but a determined reader may recover text from it.
         case blur
         /// A solid block. Nothing under it survives.
@@ -64,7 +69,11 @@ extension Annotation {
         let reach = max(tolerance, EditorRenderer.lineWidth(unit: unit) * size / 2)
 
         switch kind {
-        case .blur, .cover:
+        case .step:
+            return hypot(point.x - start.x, point.y - start.y)
+                <= bounds(unit: unit).width / 2 + tolerance
+
+        case .blur, .cover, .highlight:
             return bounds(unit: unit).insetBy(dx: -tolerance, dy: -tolerance).contains(point)
 
         case .rectangle:
@@ -107,6 +116,11 @@ extension Annotation {
 /// this is applied to a copy when saving.
 struct EditorDocument: Equatable, Sendable {
     var annotations: [Annotation] = []
+
+    /// The number a step mark shows, counting from 1 in the order they were placed.
+    func stepNumber(of id: UUID) -> Int? {
+        annotations.filter { $0.kind == .step }.firstIndex { $0.id == id }.map { $0 + 1 }
+    }
     /// In the rotated image's pixel space, top-left origin.
     var crop: CGRect?
     /// Clockwise quarter turns of the base image (0...3).

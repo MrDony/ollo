@@ -79,7 +79,9 @@ enum EditorRenderer {
         }
 
         for annotation in document.annotations where !annotation.kind.hides {
-            draw(annotation, in: context, unit: unit)
+            draw(
+                annotation, in: context, unit: unit,
+                number: document.stepNumber(of: annotation.id))
         }
 
         guard let full = context.makeImage() else { return nil }
@@ -132,7 +134,16 @@ enum EditorRenderer {
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
     }
 
-    private static func draw(_ a: Annotation, in context: CGContext, unit: CGFloat) {
+    /// What the number on a step is written in, so that it reads on its circle.
+    static func numberColor(on color: EditorColor) -> NSColor {
+        color == .white || color == .yellow || color == .green ? .black : .white
+    }
+
+    static let highlightOpacity: CGFloat = 0.38
+
+    private static func draw(
+        _ a: Annotation, in context: CGContext, unit: CGFloat, number: Int?
+    ) {
         context.saveGState()
         defer { context.restoreGState() }
 
@@ -145,6 +156,26 @@ enum EditorRenderer {
         switch a.kind {
         case .blur, .cover:
             break  // drawn before the other marks
+
+        case .highlight:
+            context.setFillColor(a.color.cgColor.copy(alpha: highlightOpacity) ?? a.color.cgColor)
+            context.fill(normalized(a.start, a.end))
+
+        case .step:
+            let circle = a.bounds(unit: unit)
+            context.fillEllipse(in: circle)
+            let label = NSAttributedString(
+                string: "\(number ?? 1)",
+                attributes: [
+                    .font: NSFont.systemFont(ofSize: fontSize(unit: unit) * a.size, weight: .bold),
+                    .foregroundColor: numberColor(on: a.color),
+                ])
+            let space = label.size()
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+            label.draw(
+                at: CGPoint(x: circle.midX - space.width / 2, y: circle.midY - space.height / 2))
+            NSGraphicsContext.restoreGraphicsState()
 
         case .rectangle:
             context.stroke(normalized(a.start, a.end))

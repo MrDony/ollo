@@ -219,6 +219,10 @@ your Keychain, where other programs cannot add themselves. Because Ollo is not s
 an Apple developer account, they are forgotten when Ollo is updated, and you are asked
 again. A script's approval also ends when the script changes.
 
+`⇧⌘2` captures the last area you selected again. `⌘D` in the launcher turns on a
+3-second delay, so you can open a menu first; Ollo hides and counts down. In the editor,
+**N** places numbered steps and **M** highlights.
+
 **Send to AI** (`⌘↵` in the library or editor) hands your AI tool the screenshot you are
 looking at, with your marks on it. Then ask it to look at your Ollo screenshot. The copy
 is offered for ten minutes, and the program still needs your permission to fetch it.

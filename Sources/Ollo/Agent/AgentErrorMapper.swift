@@ -13,6 +13,8 @@ enum AgentErrorMapper {
 
         if let captureError = error as? ScreenshotService.CaptureError {
             switch captureError {
+            case .noLastRegion:
+                return AgentError(.invalidRequest, captureError.localizedDescription)
             case .noDisplay:
                 return AgentError(.notFound, captureError.localizedDescription)
             case .invalidRegion:

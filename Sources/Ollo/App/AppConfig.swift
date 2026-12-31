@@ -92,6 +92,7 @@ struct ActivitySettings: Decodable {
 struct MenuBarSettings: Decodable {
     let open: String
     let capture: String
+    let repeatArea: String
     let library: String
     let settings: String
     let quit: String
@@ -111,6 +112,7 @@ struct SettingsPageSettings: Decodable {
     let shortcutsHeading: String
     let openShortcutLabel: String
     let captureShortcutLabel: String
+    let repeatShortcutLabel: String
     let shortcutChange: String
     let shortcutRecording: String
     let shortcutNeedsModifier: String

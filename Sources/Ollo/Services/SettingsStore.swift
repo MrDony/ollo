@@ -23,6 +23,8 @@ struct SettingsStore: @unchecked Sendable {
         static let captureQuality = "captureQuality"
         static let extraBlockedApps = "extraBlockedApps"
         static let copyModeEnabled = "copyModeEnabled"
+        static let delayEnabled = "delayEnabled"
+        static let lastRegion = "lastRegion"
         static let imageFormat = "imageFormat"
         static let showsCursor = "showsCursor"
         static let screenshotFolder = "screenshotFolder"
@@ -65,6 +67,23 @@ struct SettingsStore: @unchecked Sendable {
     var copyModeEnabled: Bool {
         get { defaults.bool(forKey: Key.copyModeEnabled) }
         nonmutating set { defaults.set(newValue, forKey: Key.copyModeEnabled) }
+    }
+
+    /// Count down before capturing.
+    var delayEnabled: Bool {
+        get { defaults.bool(forKey: Key.delayEnabled) }
+        nonmutating set { defaults.set(newValue, forKey: Key.delayEnabled) }
+    }
+
+    /// The area last selected by hand, for "repeat last area".
+    var lastRegion: LastRegion? {
+        get {
+            defaults.data(forKey: Key.lastRegion)
+                .flatMap { try? JSONDecoder().decode(LastRegion.self, from: $0) }
+        }
+        nonmutating set {
+            defaults.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: Key.lastRegion)
+        }
     }
 
     var imageFormat: ImageFormat {

@@ -6,6 +6,7 @@ import AppKit
 final class StatusItemController: NSObject, NSMenuDelegate {
     var open: () -> Void = {}
     var capture: () -> Void = {}
+    var repeatArea: () -> Void = {}
     var openLibrary: () -> Void = {}
     var openSettings: () -> Void = {}
 
@@ -37,6 +38,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         menu.addItem(entry(strings.open, #selector(openChosen), "macwindow", shortcut: .openOllo))
         menu.addItem(
             entry(strings.capture, #selector(captureChosen), "camera.viewfinder", shortcut: .captureScreen))
+        menu.addItem(
+            entry(strings.repeatArea, #selector(repeatChosen), "viewfinder", shortcut: .repeatArea))
         menu.addItem(.separator())
         menu.addItem(entry(strings.library, #selector(libraryChosen), "photo.on.rectangle"))
         menu.addItem(entry(strings.settings, #selector(settingsChosen), "gearshape"))
@@ -77,6 +80,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     @objc private func openChosen() { open() }
     @objc private func captureChosen() { capture() }
+    @objc private func repeatChosen() { repeatArea() }
     @objc private func libraryChosen() { openLibrary() }
     @objc private func settingsChosen() { openSettings() }
 }

@@ -38,6 +38,8 @@ extension EditorTool {
         case .ellipse: .ellipse
         case .line: .line
         case .arrow: .arrow
+        case .step: .step
+        case .highlight: .highlight
         case .blur: .blur
         case .cover: .cover
         case .text, .crop: nil
@@ -67,8 +69,12 @@ extension Annotation {
     /// The rectangle the mark occupies. `unit` is `EditorRenderer.unit` of the picture.
     func bounds(unit: CGFloat) -> CGRect {
         switch kind {
-        case .rectangle, .ellipse, .line, .arrow, .blur, .cover:
+        case .rectangle, .ellipse, .line, .arrow, .highlight, .blur, .cover:
             return EditorRenderer.normalized(start, end)
+        case .step:
+            let across = EditorRenderer.fontSize(unit: unit) * size * 1.7
+            return CGRect(
+                x: start.x - across / 2, y: start.y - across / 2, width: across, height: across)
         case .text(let string):
             let font = NSFont.systemFont(
                 ofSize: EditorRenderer.fontSize(unit: unit) * size, weight: .bold)
@@ -84,7 +90,9 @@ extension Annotation {
         case .text:
             let box = bounds(unit: unit)
             return [(.textSize, CGPoint(x: box.maxX, y: box.maxY))]
-        case .rectangle, .ellipse, .blur, .cover:
+        case .step:
+            return []
+        case .rectangle, .ellipse, .highlight, .blur, .cover:
             return EditorInteraction.handles(of: bounds(unit: unit)).map { (.box($0.edges), $0.at) }
         }
     }
@@ -151,6 +159,13 @@ enum EditorInteraction {
 
         switch target {
         case .draw:
+            // A step is placed by a click: it goes where the press was.
+            if tool == .step {
+                var mark = Annotation(kind: .step, start: start, end: start, color: color)
+                mark.size = size
+                document.annotations.append(mark)
+                return mark.id
+            }
             guard dragged, let kind = tool.shape else { return nil }
             var mark = Annotation(kind: kind, start: start, end: end, color: color)
             mark.size = size
@@ -206,7 +221,7 @@ enum EditorInteraction {
         let dx = end.x - start.x, dy = end.y - start.y
 
         switch tool.shape {
-        case .rectangle, .ellipse, .blur, .cover:
+        case .rectangle, .ellipse, .highlight, .blur, .cover:
             let side = max(abs(dx), abs(dy))
             return CGPoint(
                 x: start.x + (dx < 0 ? -side : side), y: start.y + (dy < 0 ? -side : side))

@@ -101,13 +101,31 @@ enum ScreenshotService {
     }
 
     static func captureMainDisplay() async throws -> URL {
-        try save(try await captureMainDisplayImage())
+        try await waitForDelay()
+        return try save(try await captureMainDisplayImage())
+    }
+
+    /// Before the captures a person asks for. A second request during a countdown is
+    /// dropped silently.
+    private static func waitForDelay() async throws {
+        if await !CaptureDelay.wait() { throw CancellationError() }
+    }
+
+    /// The area last selected by hand, again.
+    static func captureLastRegion() async throws -> URL {
+        guard let last = SettingsStore.shared.lastRegion else { throw CaptureError.noLastRegion }
+        try await waitForDelay()
+        return try save(
+            try await captureRegionImage(displayID: last.displayID, rect: last.rect))
     }
 
     /// Captures a rectangle of one display, excluding Ollo's own windows
     /// (launcher and selection overlay), at the display's native pixel density.
     static func captureRegion(_ selection: RegionSelection) async throws -> URL {
-        try save(
+        SettingsStore.shared.lastRegion = LastRegion(
+            displayID: selection.displayID, rect: selection.displayRelativeRect)
+        try await waitForDelay()
+        return try save(
             try await captureRegionImage(
                 displayID: selection.displayID,
                 rect: selection.displayRelativeRect
@@ -275,7 +293,8 @@ enum ScreenshotService {
 
     @MainActor
     static func captureWindow(_ option: WindowCaptureOption) async throws -> URL {
-        try save(try await captureWindowImage(option))
+        try await waitForDelay()
+        return try save(try await captureWindowImage(option))
     }
     @MainActor
     static func captureWindowThumbnail(
@@ -362,7 +381,8 @@ enum ScreenshotService {
 
     @MainActor
     static func captureDisplay(_ option: DisplayCaptureOption) async throws -> URL {
-        try save(try await captureDisplayImage(option))
+        try await waitForDelay()
+        return try save(try await captureDisplayImage(option))
     }
     @MainActor
     static func captureDisplayThumbnail(
@@ -473,11 +493,14 @@ enum ScreenshotService {
         case noDisplay
         case saveFailed
         case invalidRegion
+        case noLastRegion
 
         var errorDescription: String? {
             switch self {
             case .invalidRegion:
                 return AppConfig.shared.capture.invalidRegionMessage
+            case .noLastRegion:
+                return "Select an area once first, then this repeats it."
             case .noDisplay:
                 return AppConfig.shared.capture.noDisplayMessage
             case .saveFailed:

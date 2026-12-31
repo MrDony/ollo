@@ -44,6 +44,7 @@ struct EditorView: View {
     @State private var displayImage: CGImage
     @State private var tool: EditorTool = .rectangle
     @State private var color: EditorColor = .red
+    @State private var colorBeforeHighlight: EditorColor = .red
     @State private var size: CGFloat = MarkSize.medium.scale
     /// The press in progress: what it holds, and where it began and is now.
     @State private var dragging: (target: EditorTarget, start: CGPoint, end: CGPoint)?
@@ -183,6 +184,8 @@ struct EditorView: View {
         case .line: "line.diagonal"
         case .arrow: "arrow.up.right"
         case .text: "textformat"
+        case .step: "1.circle"
+        case .highlight: "highlighter"
         case .blur: "drop.halffull"
         case .cover: "rectangle.fill"
         case .crop: "crop"
@@ -270,7 +273,9 @@ struct EditorView: View {
                 ? "Drag the area to keep" : "Drag inside to move, handles to resize · X resets"
         }
         switch selected?.kind {
-        case .rectangle, .ellipse, .line, .arrow, .blur, .cover:
+        case .step:
+            return "Drag to move · ⌫ deletes and renumbers"
+        case .rectangle, .ellipse, .line, .arrow, .highlight, .blur, .cover:
             return "Drag to move, handles to resize · arrows nudge · ⌫ deletes"
         case .text:
             return "Click again or ↵ to edit · drag the handle to resize · ⌫ deletes"
@@ -280,6 +285,8 @@ struct EditorView: View {
             case .ellipse: "Drag to draw an oval · ⇧ makes it a circle"
             case .line: "Drag to draw a line · ⇧ keeps it straight"
             case .arrow: "Drag to draw an arrow · click a mark to select it"
+            case .step: "Click to place the next number"
+            case .highlight: "Drag over what to highlight"
             case .blur: "Drag over what to soften · for passwords use Cover (H)"
             case .cover: "Drag over what to hide completely"
             default: "Click to type · click a mark to select it"
@@ -488,6 +495,20 @@ struct EditorView: View {
             switch mark.kind {
             case .blur, .cover:
                 break  // drawn first, below
+            case .highlight:
+                context.fill(
+                    Path(EditorRenderer.normalized(a, b)),
+                    with: .color(shade.opacity(EditorRenderer.highlightOpacity)))
+            case .step:
+                let box = mark.bounds(unit: unit).applying(CGAffineTransform(scaleX: k, y: k))
+                context.fill(Path(ellipseIn: box), with: .color(shade))
+                context.draw(
+                    Text("\(shown.stepNumber(of: mark.id) ?? 1)")
+                        .font(.system(
+                            size: EditorRenderer.fontSize(unit: unit) * mark.size * k,
+                            weight: .bold))
+                        .foregroundColor(Color(nsColor: EditorRenderer.numberColor(on: mark.color))),
+                    at: CGPoint(x: box.midX, y: box.midY))
             case .rectangle:
                 context.stroke(Path(EditorRenderer.normalized(a, b)), with: .color(shade), style: style)
             case .ellipse:
@@ -537,6 +558,12 @@ struct EditorView: View {
         // The selected mark shows its handles.
         if tool != .crop, editingID == nil,
             let chosen = shown.annotations.first(where: { $0.id == selectedID }) {
+            if chosen.kind == .step {
+                context.stroke(
+                    Path(ellipseIn: chosen.bounds(unit: unit)
+                        .applying(CGAffineTransform(scaleX: k, y: k)).insetBy(dx: -3, dy: -3)),
+                    with: .color(.white), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+            }
             if case .text = chosen.kind {
                 let box = chosen.bounds(unit: unit)
                 let r = CGRect(x: box.minX * k, y: box.minY * k, width: box.width * k, height: box.height * k)
@@ -563,6 +590,8 @@ struct EditorView: View {
         case .line: return "Line"
         case .arrow: return "Arrow"
         case .text: return "Text"
+        case .step: return "Numbered step"
+        case .highlight: return "Highlight"
         case .blur: return "Blur"
         case .cover: return "Cover"
         case .crop: return "Crop"
@@ -576,6 +605,8 @@ struct EditorView: View {
         case .line: return "l"
         case .arrow: return "a"
         case .text: return "t"
+        case .step: return "n"
+        case .highlight: return "m"
         case .blur: return "b"
         case .cover: return "h"
         case .crop: return "c"
@@ -584,6 +615,13 @@ struct EditorView: View {
 
     private func select(_ item: EditorTool) {
         commitText()
+        // The highlighter starts yellow, and gives the colour back afterwards.
+        if item == .highlight, tool != .highlight {
+            colorBeforeHighlight = color
+            color = .yellow
+        } else if tool == .highlight, item != .highlight {
+            color = colorBeforeHighlight
+        }
         tool = item
         if item == .crop { selectedID = nil }
         status = ""

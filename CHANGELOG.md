@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Numbered steps and a highlighter in the editor.
+- Repeat the last selected area (⇧⌘2), and an optional 3-second delay (⌘D).
 - Drag a screenshot out of the library or the notification into another app.
 - Blur and Cover tools in the editor, and "Hide secrets" to cover emails, keys and card numbers.
 - "Send to AI": hand your AI tool the screenshot you marked (⌘↵).
