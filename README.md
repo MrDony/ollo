@@ -214,6 +214,11 @@ over a private socket in `~/Library/Application Support/Ollo/`. The first reques
 each program shows a permission prompt (Allow once, Always allow, Deny). Programs you
 allow permanently are listed under Settings (`⌘S`), where you can revoke them.
 
+The prompt starts on Deny and ignores input for its first second. Approvals are kept in
+your Keychain, where other programs cannot add themselves. Because Ollo is not signed with
+an Apple developer account, they are forgotten when Ollo is updated, and you are asked
+again. A script's approval also ends when the script changes.
+
 If Ollo is not running, `ollo-cli` starts it (when `Ollo.app` is in `~/Applications` or
 `/Applications`). From a terminal:
 

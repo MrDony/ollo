@@ -1,4 +1,5 @@
 // Sources/Ollo/Agent/ClientIdentity.swift
+import CryptoKit
 import Darwin
 import Foundation
 import Security
@@ -26,9 +27,10 @@ struct ClientIdentity: Equatable, Sendable {
     let key: String
     /// What the client says it is. Shown for context, never used for decisions.
     let reportedName: String?
-    /// Older keys that also count as this program, so approvals made before a key scheme
-    /// changed still apply.
-    var legacyKeys: [String] = []
+    /// False when the key does not pin down what will run, so "Always allow" is not offered.
+    var canRemember = true
+    /// The process identified.
+    var pid: Int32 = 0
 
     /// Wrappers that sit between a program and the `ollo` tool.
     private static let transparentNames: Set<String> = [
@@ -57,7 +59,8 @@ struct ClientIdentity: Equatable, Sendable {
             displayName: identity.name,
             key: identity.key,
             reportedName: reportedName,
-            legacyKeys: identity.legacyKeys
+            canRemember: identity.canRemember,
+            pid: chosen.pid
         )
     }
 
@@ -76,49 +79,86 @@ struct ClientIdentity: Equatable, Sendable {
 
     private static func identify(
         _ process: ProcessDescriptor
-    ) -> (name: String, key: String, legacyKeys: [String]) {
+    ) -> (name: String, key: String, canRemember: Bool) {
         // Interpreters: the script is the program, whoever signed the interpreter.
-        if isInterpreter(process.name), let program = programArgument(of: process) {
-            return (program.name, "\(process.path) \(program.key)", [])
+        if isInterpreter(process.name) {
+            guard let program = programArgument(of: process) else {
+                // A prompt, or code piped in: nothing to tie an approval to.
+                return (process.name, process.path, false)
+            }
+
+            return (program.name, "\(process.path) \(program.key)", program.canRemember)
         }
 
-        // Signed programs keep their identity across updates; the old path-based key
-        // still counts, for approvals given before this existed.
-        if let signed = process.signedKey {
-            return (process.name, signed, [process.path])
-        }
-
-        return (process.name, process.path, [])
+        // Signed programs keep their identity across updates.
+        return (process.name, process.signedKey ?? process.path, true)
     }
+
+    /// Options that change how a script runs without bringing in other code. Any other
+    /// option could, or could make a different file the script, so nothing is remembered.
+    private static let harmlessPythonOptions: Set<String> = [
+        "-u", "-B", "-I", "-E", "-O", "-OO", "-s", "-S", "-q",
+    ]
 
     /// What the interpreter was asked to run: a script, a module (`-m`), or inline code.
     private static func programArgument(
         of process: ProcessDescriptor
-    ) -> (name: String, key: String)? {
+    ) -> (name: String, key: String, canRemember: Bool)? {
         let arguments = Array(process.arguments.dropFirst())
+        let isPython = process.name.lowercased().hasPrefix("python")
+        var plain = true
         var index = 0
 
         while index < arguments.count {
             let argument = arguments[index]
 
             if argument == "-m", index + 1 < arguments.count {
-                return (arguments[index + 1], "-m \(arguments[index + 1])")
+                // Which file a module name loads depends on where it is run from.
+                return (arguments[index + 1], "-m \(arguments[index + 1])", false)
             }
 
             if argument == "-c" || argument == "-e", index + 1 < arguments.count {
-                // One-liners differ per code, so the code is part of the key.
-                return ("\(argument) code", "\(argument) \(shortHash(arguments[index + 1]))")
+                // One-liners differ per code, so the code is part of the key. Perl and
+                // others take several `-e`, of which this would only see the first.
+                let more = !isPython && arguments.dropFirst(index + 2).contains(argument)
+
+                return (
+                    "\(argument) code",
+                    "\(argument) \(hash(Data(arguments[index + 1].utf8)))",
+                    plain && !more
+                )
             }
 
             if !argument.hasPrefix("-") {
                 let script = absolute(argument, in: process.workingDirectory)
-                return ((script as NSString).lastPathComponent, script)
+                let name = (script as NSString).lastPathComponent
+
+                // The contents are part of the key: an edited script has to ask again.
+                guard let contents = contents(of: script) else { return (name, script, false) }
+
+                return (name, "\(script)\(hashMarker)\(hash(contents))", plain)
             }
 
+            if !(isPython && harmlessPythonOptions.contains(argument)) { plain = false }
             index += 1
         }
 
         return nil
+    }
+
+    static let hashMarker = " sha256:"
+
+    /// A script's bytes. Nil for anything that is not an ordinary, reasonably small file.
+    private static func contents(of path: String) -> Data? {
+        let resolved = (path as NSString).resolvingSymlinksInPath
+
+        guard
+            let attributes = try? FileManager.default.attributesOfItem(atPath: resolved),
+            attributes[.type] as? FileAttributeType == .typeRegular,
+            (attributes[.size] as? Int ?? .max) <= 20_000_000
+        else { return nil }
+
+        return FileManager.default.contents(atPath: resolved)
     }
 
     private static func absolute(_ path: String, in directory: String?) -> String {
@@ -128,15 +168,8 @@ struct ClientIdentity: Equatable, Sendable {
             .standardizingPath
     }
 
-    /// Stable across launches, unlike Swift's `hashValue`.
-    private static func shortHash(_ text: String) -> String {
-        var hash: UInt64 = 14_695_981_039_346_656_037
-
-        for byte in text.utf8 {
-            hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211
-        }
-
-        return String(hash, radix: 16)
+    private static func hash(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 }
 
@@ -275,6 +308,7 @@ enum CodeIdentity {
             return key.split(separator: ":", maxSplits: 2).last.map(String.init) ?? key
         }
 
-        return (key as NSString).lastPathComponent
+        let path = key.components(separatedBy: ClientIdentity.hashMarker)[0]
+        return (path as NSString).lastPathComponent
     }
 }

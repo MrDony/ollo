@@ -69,8 +69,10 @@ else
     echo "         Run scripts/make-signing-cert.sh once to fix that."
 fi
 
-codesign --force --sign "$SIGN" --identifier dev.ollo.Ollo.cli "$APP/Contents/MacOS/ollo-cli"
-codesign --force --sign "$SIGN" --identifier dev.ollo.Ollo "$APP"
+# The hardened runtime stops other programs loading their code into these, where it
+# would have Ollo's permission to see the screen.
+codesign --force --options runtime --sign "$SIGN" --identifier dev.ollo.Ollo.cli "$APP/Contents/MacOS/ollo-cli"
+codesign --force --options runtime --sign "$SIGN" --identifier dev.ollo.Ollo "$APP"
 codesign --verify --strict "$APP"
 
 echo

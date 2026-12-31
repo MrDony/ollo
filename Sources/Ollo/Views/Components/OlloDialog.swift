@@ -14,10 +14,14 @@ struct OlloDialog {
     var message: String?
     /// Facts set apart in a box: what is being asked for, and by whom.
     var detail: [String] = []
-    /// The first is where the cursor starts, so it must be the safe or expected one.
+    /// The one at `initialSelection` must be the safe or expected one.
     let actions: [Action]
     /// What esc presses.
     let cancelIndex: Int
+    var initialSelection = 0
+    /// Keys and clicks are ignored for this long after `arm()`, so that one already on
+    /// its way to another program cannot answer.
+    var armingDelay: TimeInterval = 0
 
     /// What a key does to a dialog.
     enum Key: Equatable {
@@ -63,6 +67,8 @@ struct OlloDialog {
 @MainActor
 final class OlloDialogModel: ObservableObject {
     @Published var selection = 0
+    /// False while the dialog is not yet taking answers.
+    @Published var isArmed = true
 }
 
 /// The borderless window a dialog sits in.
@@ -77,6 +83,9 @@ final class OlloDialogPanel: NSPanel {
         super.init(
             contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered, defer: false)
+
+        model.selection = dialog.initialSelection
+        model.isArmed = dialog.armingDelay <= 0
 
         isOpaque = false
         backgroundColor = .clear
@@ -99,7 +108,24 @@ final class OlloDialogPanel: NSPanel {
             NSPoint(x: area.midX - frame.width / 2, y: area.midY - frame.height / 2))
     }
 
+    var selection: Int { model.selection }
+    var isArmed: Bool { model.isArmed }
+
+    /// Call once the dialog is on screen.
+    func arm() {
+        guard !model.isArmed else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + dialog.armingDelay) { [model] in
+            model.isArmed = true
+        }
+    }
+
     override func sendEvent(_ event: NSEvent) {
+        if !model.isArmed,
+            [.keyDown, .leftMouseDown, .leftMouseUp, .rightMouseDown].contains(event.type)
+        {
+            return
+        }
+
         guard event.type == .keyDown, !event.modifierFlags.contains(.command),
             let key = OlloDialog.Key(keyCode: event.keyCode)
         else { return super.sendEvent(event) }
@@ -203,5 +229,7 @@ struct OlloDialogView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(!model.isArmed)
+        .opacity(model.isArmed ? 1 : 0.5)
     }
 }

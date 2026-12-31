@@ -10,8 +10,10 @@ struct ScreenshotLibraryView: View {
     /// Text recognised in each screenshot, filled in as the index catches up.
     @State private var texts: [URL: String] = [:]
     @State private var unread = 0
-    /// Preview magnification; 1 fits the panel.
-    @State private var zoom: CGFloat = 1
+    @State private var zoom = PreviewZoom()
+    /// What zooming needs to know: the picture's shape and the room it is shown in.
+    @State private var pictureSize: CGSize = .zero
+    @State private var previewSize: CGSize = .zero
     @FocusState private var renameFocused: Bool
     @State private var screenshots: [ScreenshotRecord] = []
     @State private var selectedScreenshot: ScreenshotRecord?
@@ -132,9 +134,9 @@ struct ScreenshotLibraryView: View {
             NotificationCenter.default.publisher(for: .olloZoomPreview)
         ) { note in
             guard let step = note.object as? Int else { return }
-            zoom = step == 0 ? 1 : min(4, max(1, step > 0 ? zoom * 2 : zoom / 2))
+            if step == 0 { zoom = PreviewZoom() } else { magnify(by: step > 0 ? 2 : 0.5) }
         }
-        .onChange(of: selectedScreenshot?.id) { _, _ in zoom = 1 }
+        .onChange(of: selectedScreenshot?.id) { _, _ in zoom = PreviewZoom() }
         // Restarts when files are added, removed or renamed.
         .task(id: screenshots.map(\.id)) { await indexText() }
         .onReceive(
@@ -358,31 +360,47 @@ struct ScreenshotLibraryView: View {
         .accessibilityLabel(title)
     }
 
-    /// Fits the panel; ⌘+ magnifies, then scroll to look around.
+    private func magnify(by factor: CGFloat, at point: CGPoint = .zero) {
+        zoom.zoom(by: factor, at: point, picture: pictureSize, view: previewSize)
+    }
+
+    /// Fits the panel. Pinch or ⌘+ magnifies; drag to look around.
     private func preview(_ screenshot: ScreenshotRecord) -> some View {
         GeometryReader { geo in
-            ScrollView(zoom > 1 ? [.horizontal, .vertical] : []) {
-                // Decoded at preview size unless magnified; Copy still uses the file.
-                ThumbnailView(
-                    url: screenshot.url,
-                    maxPixel: zoom > 1 ? 4096 : 1600,
-                    contentMode: .fit
-                )
-                .frame(width: geo.size.width * zoom, height: geo.size.height * zoom)
-            }
-            // Magnify the middle of the picture, not its top left corner.
-            .defaultScrollAnchor(.center)
+            // Decoded at preview size unless magnified; Copy still uses the file.
+            ThumbnailView(
+                url: screenshot.url,
+                maxPixel: zoom.isZoomed ? 4096 : 1600,
+                contentMode: .fit
+            )
+            .frame(width: geo.size.width, height: geo.size.height)
+            .scaleEffect(zoom.scale)
+            .offset(zoom.offset)
+            .allowsHitTesting(false)
+            .onAppear { previewSize = geo.size }
+            .onChange(of: geo.size) { _, size in previewSize = size }
+        }
+        .overlay {
+            ZoomGestureArea(
+                zoom: { magnify(by: $0, at: $1) },
+                pan: { zoom.pan(by: $0, picture: pictureSize, view: previewSize) },
+                toggle: { point in
+                    if zoom.isZoomed { zoom = PreviewZoom() } else { magnify(by: 2.5, at: point) }
+                },
+                isZoomed: zoom.isZoomed)
         }
         .background(.black.opacity(0.28))
         .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
         .overlay(alignment: .topTrailing) {
-            Text(zoom > 1 ? "\(Int(zoom))× · ⌘0 fit" : "⌘+ zoom")
+            Text(zoom.isZoomed ? String(format: "%.1f× · ⌘0 fit", zoom.scale) : "pinch or ⌘+ zoom")
                 .font(.caption2)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
                 .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
                 .padding(6)
+                .allowsHitTesting(false)
         }
+        .task(id: screenshot.url) { pictureSize = ThumbnailService.pixelSize(of: screenshot.url) }
     }
 
     private func screenshotDetails(

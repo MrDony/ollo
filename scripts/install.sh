@@ -11,6 +11,9 @@ set -euo pipefail
 # All inside a function, so that a half-downloaded script runs nothing.
 main() {
     local repo="https://github.com/MrDony/ollo"
+    # The certificate every release is signed with. A download signed by anyone else,
+    # however it got there, is refused.
+    local signer='identifier "dev.ollo.Ollo" and certificate leaf = H"084f4ffc6bcadc8911325991b9cb7bb03d56087e"'
     local version="${1:-}"
     version="${version#v}"
 
@@ -44,7 +47,10 @@ main() {
     curl -fsSL -o "$work/Ollo-$version.zip.sha256" "$base/Ollo-$version.zip.sha256"
     (cd "$work" && shasum -a 256 -c "Ollo-$version.zip.sha256" >/dev/null)
     ditto -x -k "$work/Ollo-$version.zip" "$work/unpacked"
-    codesign --verify --strict "$work/unpacked/Ollo.app"
+    if ! codesign --verify --deep --strict -R="$signer" "$work/unpacked/Ollo.app"; then
+        echo "This download is not signed by Ollo's developer. Nothing was installed." >&2
+        exit 1
+    fi
 
     if pgrep -xq Ollo; then
         echo "Ollo is running. Quit it from its menu bar icon, then run this again." >&2

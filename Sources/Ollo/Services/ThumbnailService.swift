@@ -36,6 +36,17 @@ enum ThumbnailService {
         }.value
     }
 
+    /// The picture's size in pixels, read from its header.
+    static func pixelSize(of url: URL) -> CGSize {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+            let width = properties[kCGImagePropertyPixelWidth] as? Int,
+            let height = properties[kCGImagePropertyPixelHeight] as? Int
+        else { return .zero }
+
+        return CGSize(width: width, height: height)
+    }
+
     static func cacheFileURL(for url: URL, maxPixel: Int) -> URL? {
         guard
             let caches = FileManager.default.urls(

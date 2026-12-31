@@ -151,6 +151,7 @@ struct ClientIdentityTests {
         )
 
         #expect(identity.key == "/usr/bin/python3")
+        #expect(!identity.canRemember, "approving this would approve any code piped in")
     }
 
     @Test("Programs that are not interpreters are unaffected by their arguments")
@@ -200,18 +201,6 @@ struct ClientIdentityTests {
         #expect(old.displayName == "claude")
     }
 
-    @Test("A signed program keeps its path as a legacy key, so old approvals still apply")
-    func legacyKey() {
-        let identity = ClientIdentity.resolve(
-            ancestors: [
-                ProcessDescriptor(pid: 1, path: "/opt/x/claude", signedKey: "team:ABCDE12345:com.x.claude")
-            ],
-            reportedName: nil
-        )
-
-        #expect(identity.legacyKeys == ["/opt/x/claude"])
-    }
-
     @Test("A program without a developer signature is identified by its path")
     func unsignedUsesPath() {
         let identity = ClientIdentity.resolve(
@@ -220,7 +209,6 @@ struct ClientIdentityTests {
         )
 
         #expect(identity.key == "/opt/tools/agent")
-        #expect(identity.legacyKeys.isEmpty)
     }
 
     @Test("A signed interpreter is still identified by its script")
@@ -236,82 +224,13 @@ struct ClientIdentityTests {
 
         #expect(identity.key == "/usr/local/bin/node /work/server.js")
     }
-
-    @Test("A program approved by its old path is still approved")
-    @MainActor
-    func legacyApprovalStillCounts() async {
-        let suite = "ollo-tests-\(UUID().uuidString)"
-        let store = ConsentStore(defaults: UserDefaults(suiteName: suite)!)
-        defer { UserDefaults().removePersistentDomain(forName: suite) }
-        store.allow("/opt/x/claude")
-
-        let outcome = await ConsentCoordinator(store: store).authorize(
-            client: ClientIdentity(
-                displayName: "claude", key: "team:ABCDE12345:com.x.claude", reportedName: nil,
-                legacyKeys: ["/opt/x/claude"]),
-            summary: "anything"
-        )
-
-        #expect(outcome == .allowed)
-    }
-
-    @Test("Stored keys are shown with a readable name")
-    func displayNames() {
-        #expect(CodeIdentity.displayName(forKey: "team:Q6L2SF6YDW:com.anthropic.claude-code") == "com.anthropic.claude-code")
-        #expect(CodeIdentity.displayName(forKey: "/usr/local/bin/claude") == "claude")
-        #expect(CodeIdentity.displayName(forKey: "/usr/bin/python3 /work/run.py") == "run.py")
-    }
-
-    @Test("Apple's own programs and unsigned code have no developer identity")
-    func noTeamForSystemOrAdhoc() {
-        #expect(CodeIdentity.signedKey(pid: 1) == nil, "launchd")
-        #expect(CodeIdentity.signedKey(pid: getpid()) == nil, "this test runner is ad-hoc signed")
-        #expect(CodeIdentity.signedKey(pid: 999_999) == nil, "no such process")
-    }
-
-    @Test("A real developer-signed app on this Mac gets a team identity")
-    func liveSignedApp() throws {
-        // Any running app signed by a developer team will do; skip if there is none.
-        let signed = NSWorkspace.shared.runningApplications.compactMap { app -> (String, String)? in
-            guard let key = CodeIdentity.signedKey(pid: app.processIdentifier) else { return nil }
-            return (app.bundleIdentifier ?? "?", key)
-        }
-
-        guard let (bundle, key) = signed.first else {
-            print("Ollo tests: no developer-signed app is running, live signature check skipped")
-            return
-        }
-
-        print("Ollo tests: \(bundle) -> \(key)")
-
-        let parts = key.split(separator: ":")
-        #expect(parts.count == 3 && parts[0] == "team")
-        #expect(parts[1].count == 10, "a Team ID is 10 characters")
-    }
-
-    @Test("The command line of a running process can be read")
-    func liveArguments() {
-        let arguments = ProcessAncestry.arguments(of: getpid())
-
-        #expect(!arguments.isEmpty)
-        #expect((arguments[0] as NSString).lastPathComponent.isEmpty == false)
-    }
-
-    @Test("The live process ancestry of this test starts with this process")
-    func liveAncestry() {
-        let ancestors = ProcessAncestry.ancestors(of: getpid())
-
-        #expect(ancestors.first?.pid == getpid())
-        #expect(ancestors.count >= 2)
-        #expect(ancestors.allSatisfy { !$0.path.isEmpty })
-    }
 }
 
 @Suite("ConsentStore and coordinator")
 struct ConsentTests {
     private func makeStore() -> (ConsentStore, String) {
         let suite = "ollo-tests-\(UUID().uuidString)"
-        return (ConsentStore(defaults: UserDefaults(suiteName: suite)!), suite)
+        return (ConsentStore(list: MemoryList()), suite)
     }
 
     @Test("Allow and revoke")

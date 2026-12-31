@@ -1,20 +1,24 @@
 // Sources/Ollo/Agent/ConsentStore.swift
 import Foundation
 
-/// Programs the user chose to "Always allow", persisted in UserDefaults.
+/// Programs the user chose to "Always allow", kept where no other program can add itself.
 /// Revoking one removes it here; the next request from it prompts again.
-struct ConsentStore: @unchecked Sendable {
-    static let shared = ConsentStore(defaults: .standard)
+struct ConsentStore: Sendable {
+    static let shared: ConsentStore = {
+        // Approvals used to be in preferences, which any program can edit. They are
+        // dropped, not carried over.
+        UserDefaults.standard.removeObject(forKey: "approvedAgentPrograms")
+        return ConsentStore(list: KeychainList(name: "approvedAgentPrograms"))
+    }()
 
-    private let defaults: UserDefaults
-    private let storageKey = "approvedAgentPrograms"
+    private let list: any ProtectedList
 
-    init(defaults: UserDefaults) {
-        self.defaults = defaults
+    init(list: any ProtectedList) {
+        self.list = list
     }
 
     var allowed: [String] {
-        defaults.stringArray(forKey: storageKey) ?? []
+        list.load()
     }
 
     func isAllowed(_ key: String) -> Bool {
@@ -22,12 +26,13 @@ struct ConsentStore: @unchecked Sendable {
     }
 
     func allow(_ key: String) {
-        guard !isAllowed(key) else { return }
-        defaults.set(allowed + [key], forKey: storageKey)
+        let current = allowed
+        guard !current.contains(key) else { return }
+        list.save(current + [key])
     }
 
     func revoke(_ key: String) {
-        defaults.set(allowed.filter { $0 != key }, forKey: storageKey)
+        list.save(allowed.filter { $0 != key })
     }
 }
 

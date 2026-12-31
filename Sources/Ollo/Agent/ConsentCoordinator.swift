@@ -32,9 +32,11 @@ final class ConsentCoordinator: ConsentGate {
             return .denied
         }
 
+        // Requests share a prompt only if they are surely the same program.
+        let sharing = client.canRemember ? client.key : "\(client.key) \(client.pid)"
         let prompt: Task<ConsentChoice, Never>
 
-        if let existing = inflight[client.key] {
+        if let existing = inflight[sharing] {
             // Requests from the same program share one prompt.
             prompt = existing
         } else {
@@ -49,16 +51,16 @@ final class ConsentCoordinator: ConsentGate {
                 let choice = await self.present(client: client, summary: summary)
 
                 switch choice {
-                case .always: self.store.allow(client.key)
+                case .always: if client.canRemember { self.store.allow(client.key) }
                 case .deny: self.recentDenials[client.key] = Date()
                 case .allowOnce: break
                 }
 
-                self.inflight[client.key] = nil
+                self.inflight[sharing] = nil
                 return choice
             }
 
-            inflight[client.key] = prompt
+            inflight[sharing] = prompt
             queueTail = Task { _ = await prompt.value }
         }
 
@@ -70,7 +72,7 @@ final class ConsentCoordinator: ConsentGate {
     }
 
     private func isApproved(_ client: ClientIdentity) -> Bool {
-        store.isAllowed(client.key) || client.legacyKeys.contains(where: store.isAllowed)
+        client.canRemember && store.isAllowed(client.key)
     }
 
     private func present(client: ClientIdentity, summary: String) async -> ConsentChoice {
@@ -82,7 +84,7 @@ final class ConsentCoordinator: ConsentGate {
                 guard let self, let window = self.window else { return }
                 window.orderOut(nil)
                 self.window = nil
-                continuation.resume(returning: Self.choices[index])
+                continuation.resume(returning: Self.choices(for: client)[index])
             }
 
             panel.level = .statusBar
@@ -91,29 +93,45 @@ final class ConsentCoordinator: ConsentGate {
             panel.centreOnScreen()
             panel.makeKeyAndOrderFront(nil)
             panel.orderFrontRegardless()
+            panel.arm()
         }
     }
 
+    /// How long the prompt ignores keys and clicks after appearing, so that typing meant
+    /// for another program cannot answer it.
+    static let armingDelay: TimeInterval = 1
+
     /// In the order of the dialog's buttons.
-    static let choices: [ConsentChoice] = [.allowOnce, .always, .deny]
+    static func choices(for client: ClientIdentity) -> [ConsentChoice] {
+        client.canRemember ? [.allowOnce, .always, .deny] : [.allowOnce, .deny]
+    }
 
     static func dialog(client: ClientIdentity, summary: String) -> OlloDialog {
         let strings = AppConfig.shared.agent.consent
-        var detail = [summary, "\(strings.programLabel): \(client.key)"]
+        let program = client.key.components(separatedBy: ClientIdentity.hashMarker)[0]
+        var detail = [summary, "\(strings.programLabel): \(program)"]
         if let reported = client.reportedName {
             detail.append(String(format: strings.reportedAs, reported))
         }
+
+        let choices = choices(for: client)
+        let actions = choices.map { choice -> OlloDialog.Action in
+            switch choice {
+            case .allowOnce: .init(label: strings.allowOnce, symbol: "checkmark")
+            case .always: .init(label: strings.alwaysAllow, symbol: "checkmark.shield")
+            case .deny: .init(label: strings.deny, symbol: "xmark")
+            }
+        }
+        let deny = choices.count - 1
 
         return OlloDialog(
             title: String(format: strings.title, client.displayName),
             message: strings.subtitle,
             detail: detail,
-            actions: [
-                .init(label: strings.allowOnce, symbol: "checkmark"),
-                .init(label: strings.alwaysAllow, symbol: "checkmark.shield"),
-                .init(label: strings.deny, symbol: "xmark"),
-            ],
-            cancelIndex: 2)
+            actions: actions,
+            cancelIndex: deny,
+            initialSelection: deny,
+            armingDelay: armingDelay)
     }
 }
 

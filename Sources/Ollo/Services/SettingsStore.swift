@@ -7,12 +7,16 @@ import Foundation
 /// `@unchecked Sendable`: UserDefaults is documented as thread-safe, but the
 /// SDK does not mark it `Sendable`.
 struct SettingsStore: @unchecked Sendable {
-    static let shared = SettingsStore(defaults: .standard)
+    static let shared = SettingsStore(
+        defaults: .standard, protectedBlocked: KeychainList(name: "extraBlockedApps"))
 
     private let defaults: UserDefaults
+    /// A second copy of the blocked apps that other programs cannot edit.
+    private let protectedBlocked: (any ProtectedList)?
 
-    init(defaults: UserDefaults) {
+    init(defaults: UserDefaults, protectedBlocked: (any ProtectedList)? = nil) {
         self.defaults = defaults
+        self.protectedBlocked = protectedBlocked
     }
 
     private enum Key {
@@ -37,9 +41,23 @@ struct SettingsStore: @unchecked Sendable {
     }
 
     /// Apps the user added to the blocked list, on top of the built-in ones.
+    ///
+    /// An app in either copy is blocked, so taking one out of preferences does not unblock
+    /// it. The protected copy is remade from preferences after an update of Ollo.
     var extraBlockedApps: [String] {
-        get { defaults.stringArray(forKey: Key.extraBlockedApps) ?? [] }
-        nonmutating set { defaults.set(newValue, forKey: Key.extraBlockedApps) }
+        get {
+            let plain = defaults.stringArray(forKey: Key.extraBlockedApps) ?? []
+            guard let protectedBlocked else { return plain }
+
+            let kept = protectedBlocked.load()
+            let all = kept + plain.filter { !kept.contains($0) }
+            if all != kept { protectedBlocked.save(all) }
+            return all
+        }
+        nonmutating set {
+            defaults.set(newValue, forKey: Key.extraBlockedApps)
+            protectedBlocked?.save(newValue)
+        }
     }
 
     /// Copy Mode: also put new captures on the clipboard. Remembered between launches so

@@ -26,7 +26,7 @@ struct ThumbnailView: View {
         }
         // The previous image stays until the new one arrives, which avoids
         // flicker when arrow-keying through the list.
-        .task(id: "\(url.path)#\(revision)") {
+        .task(id: "\(url.path)#\(revision)#\(maxPixel)") {
             image = await ThumbnailService.thumbnail(for: url, maxPixel: maxPixel)
         }
         // The editor can save over a picture that is already on screen.

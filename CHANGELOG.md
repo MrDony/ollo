@@ -1,5 +1,14 @@
 # Changes
 
+## Unreleased
+
+- Zoom the library preview by pinching, double-clicking or ⌘+, and drag to move around.
+- Security: other programs can no longer load code into Ollo or approve themselves.
+- The permission prompt starts on Deny and ignores input for its first second.
+- "Always allow" for a script lasts until the script changes.
+- The installer only accepts downloads signed with Ollo's certificate.
+- You will be asked to approve your AI tools again, and once after each update.
+
 ## 0.1.0
 
 First release.
