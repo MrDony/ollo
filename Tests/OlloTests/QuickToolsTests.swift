@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import Ollo
@@ -100,5 +101,40 @@ struct RepeatAndDelayTests {
         #expect(Set(defaults.map { "\($0.keyCode)-\($0.modifiers.rawValue)" }).count == 3)
         #expect(ShortcutAction.repeatArea.defaultShortcut.isSafeGlobally)
         #expect(ShortcutAction.repeatArea.defaultShortcut.display == "⇧⌘2")
+    }
+}
+
+@Suite("Editor keys and crop")
+struct EditorKeyAndCropTests {
+    @Test func aRealArrowKeyIsTaken() {
+        // What SwiftUI reports for an arrow: numeric pad (32) and function (64).
+        let arrow = EventModifiers(rawValue: 96)
+        #expect(EditorInteraction.isPlainKey(arrow))
+        #expect(EditorInteraction.isPlainKey(arrow.union(.shift)))
+        #expect(!EditorInteraction.isPlainKey(arrow.union(.command)))
+    }
+
+    private func press(
+        from: CGPoint, to: CGPoint, minimumDrag: CGFloat, on document: inout EditorDocument
+    ) {
+        EditorInteraction.apply(
+            .cropDraw, from: from, to: to, to: &document, tool: .crop, color: .red, size: 1,
+            bounds: CGRect(x: 0, y: 0, width: 400, height: 300), unit: 1,
+            minimumDrag: minimumDrag)
+    }
+
+    @Test func aClickOutsideTheCropRemovesItAndADragRedrawsIt() {
+        let area = CGRect(x: 50, y: 50, width: 100, height: 100)
+        var document = EditorDocument()
+        document.crop = area
+
+        press(from: CGPoint(x: 300, y: 200), to: CGPoint(x: 300, y: 200), minimumDrag: 0, on: &document)
+        #expect(document.crop == area, "unchanged while the button is still down")
+
+        press(from: CGPoint(x: 200, y: 200), to: CGPoint(x: 300, y: 260), minimumDrag: 4, on: &document)
+        #expect(document.crop == CGRect(x: 200, y: 200, width: 100, height: 60))
+
+        press(from: CGPoint(x: 20, y: 20), to: CGPoint(x: 21, y: 20), minimumDrag: 4, on: &document)
+        #expect(document.crop == nil)
     }
 }

@@ -229,9 +229,14 @@ struct EditorView: View {
             }
             .help("Line and text size  [ ]")
 
-            if tool == .crop, document.crop != nil {
-                iconButton("arrow.counterclockwise", "Reset crop", keys: "X") { clearCrop() }
-            } else if selected != nil, textPoint == nil {
+            // In words, and with any tool, so that cancelling a crop is easy to find.
+            if document.crop != nil {
+                Button { clearCrop() } label: { Label("Remove crop", systemImage: "xmark") }
+                    .buttonStyle(ToolChip())
+                    .help("Remove crop  X")
+            }
+
+            if selected != nil, textPoint == nil {
                 iconButton("plus.square.on.square", "Duplicate", keys: "⌘D") { duplicate() }
                     .keyboardShortcut("d", modifiers: .command)
                 iconButton("trash", "Delete", keys: "⌫") { deleteSelected() }
@@ -270,7 +275,7 @@ struct EditorView: View {
         if textPoint != nil { return "Type, then ↵ or click elsewhere · esc cancels" }
         if tool == .crop {
             return document.crop == nil
-                ? "Drag the area to keep" : "Drag inside to move, handles to resize · X resets"
+                ? "Drag the area to keep" : "Drag inside to move · click outside or esc removes the crop"
         }
         switch selected?.kind {
         case .step:
@@ -731,7 +736,7 @@ struct EditorView: View {
     }
 
     private func handleKey(_ press: KeyPress) -> KeyPress.Result {
-        guard textPoint == nil, press.modifiers.subtracting([.shift, .numericPad]).isEmpty
+        guard textPoint == nil, EditorInteraction.isPlainKey(press.modifiers)
         else { return .ignored }
 
         let step = (press.modifiers.contains(.shift) ? 10 : 1) * unit
@@ -801,6 +806,8 @@ struct EditorView: View {
             rootFocused = true
         } else if dragging != nil {
             dragging = nil
+        } else if tool == .crop, document.crop != nil {
+            clearCrop()
         } else if selectedID != nil {
             selectedID = nil
         } else {

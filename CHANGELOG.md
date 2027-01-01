@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: arrow keys now nudge the selected mark. A crop can be removed with Esc, a click outside it or a button.
 - Numbered steps and a highlighter in the editor.
 - Repeat the last selected area (⇧⌘2), and an optional 3-second delay (⌘D).
 - Drag a screenshot out of the library or the notification into another app.

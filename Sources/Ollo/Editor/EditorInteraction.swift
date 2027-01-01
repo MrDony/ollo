@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 /// The ready-made sizes, as multiples of the normal line and type.
 enum MarkSize: CaseIterable, Sendable {
@@ -199,6 +200,9 @@ enum EditorInteraction {
         case .cropDraw:
             let rect = EditorRenderer.normalized(start, end)
             if rect.width > minimumDrag * 2, rect.height > minimumDrag * 2 { document.crop = rect }
+            // A click outside the area, without dragging a new one, takes the crop away.
+            // (No minimum means this is only the preview of a press.)
+            else if !dragged, minimumDrag > 0 { document.crop = nil }
 
         case .cropMove:
             if dragged, let crop = document.crop {
@@ -213,6 +217,12 @@ enum EditorInteraction {
         }
 
         return nil
+    }
+
+    /// Whether the editor takes a bare key press. Arrow keys arrive marked as numeric pad
+    /// and function keys, so only ⌘, ⌥ and ⌃ mean the press belongs to someone else.
+    static func isPlainKey(_ modifiers: EventModifiers) -> Bool {
+        modifiers.isDisjoint(with: [.command, .option, .control])
     }
 
     /// With ⇧ held, a box is square, an oval is a circle, and a line or arrow runs at a
